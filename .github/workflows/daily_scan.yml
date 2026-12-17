@@ -1,0 +1,40 @@
+name: Nifty 500 Daily Scanner
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 7:15 PM IST, Monday to Friday (UTC is 5 hours 30 minutes behind IST)
+    - cron: "45 13 * * 1-5"
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run scanner
+        run: python scanner.py
+
+      - name: Upload daily report
+        uses: actions/upload-artifact@v4
+        with:
+          name: nifty500-daily-report
+          path: |
+            daily_report.md
+            daily_signals.csv
+          if-no-files-found: error
+          retention-days: 30
