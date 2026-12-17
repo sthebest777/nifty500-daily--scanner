@@ -1,0 +1,192 @@
+import io
+import zipfile
+import datetime as dt
+import requests
+import pandas as pd
+
+# Official Nifty 500 constituent list and NSE end-of-day CM UDiFF Bhavcopy.
+CONSTITUENTS_URL = "https://www.niftyindices.com/Index_Constituent/ind_nifty500list.csv"
+BHAVCOPY_BASES = [
+    "https://archives.nseindia.com/content/cm/",
+    "https://nsearchives.nseindia.com/content/cm/",
+]
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+    "Accept": "*/*",
+    "Referer": "https://www.nseindia.com/",
+}
+SESSION = requests.Session()
+SESSION.headers.update(HEADERS)
+
+
+def get_constituents():
+    response = SESSION.get(CONSTITUENTS_URL, timeout=30)
+    response.raise_for_status()
+    df = pd.read_csv(io.BytesIO(response.content))
+    symbol_col = next((c for c in df.columns if c.strip().lower() in ("symbol", "symbol ")), None)
+    name_col = next((c for c in df.columns if c.strip().lower() in ("company name", "companyname")), None)
+    if not symbol_col:
+        raise RuntimeError(f"Could not identify Symbol column in constituents CSV. Columns: {list(df.columns)}")
+    result = df[[symbol_col] + ([name_col] if name_col else [])].copy()
+    result.columns = ["symbol"] + (["company"] if name_col else [])
+    result["symbol"] = result["symbol"].astype(str).str.strip()
+    if "company" not in result:
+        result["company"] = ""
+    result = result[result["symbol"].ne("")].drop_duplicates("symbol")
+    if len(result) < 450:
+        raise RuntimeError(f"Constituent list unexpectedly contains only {len(result)} stocks; refusing to publish incomplete scan.")
+    return result
+
+
+def download_bhavcopy(day):
+    date_text = day.strftime("%Y%m%d")
+    filename = f"BhavCopy_NSE_CM_0_0_0_{date_text}_F_0000.csv.zip"
+    last_error = None
+    for base in BHAVCOPY_BASES:
+        try:
+            response = SESSION.get(base + filename, timeout=30)
+            if response.status_code == 404:
+                continue
+            response.raise_for_status()
+            with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+                csv_names = [n for n in archive.namelist() if n.lower().endswith(".csv")]
+                if not csv_names:
+                    raise RuntimeError(f"No CSV inside {filename}")
+                df = pd.read_csv(archive.open(csv_names[0]))
+                df.columns = [c.strip() for c in df.columns]
+                required = {"TckrSymb", "SctySrs", "ClsPric", "TtlTradgVol"}
+                if not required.issubset(df.columns):
+                    raise RuntimeError(f"Unexpected NSE Bhavcopy columns: {list(df.columns)}")
+                df = df[df["SctySrs"].astype(str).str.strip().eq("EQ")].copy()
+                df["symbol"] = df["TckrSymb"].astype(str).str.strip()
+                df["close"] = pd.to_numeric(df["ClsPric"], errors="coerce")
+                df["volume"] = pd.to_numeric(df["TtlTradgVol"], errors="coerce")
+                df["date"] = pd.Timestamp(day)
+                return df[["date", "symbol", "close", "volume"]].dropna()
+        except Exception as exc:
+            last_error = exc
+    if last_error:
+        raise RuntimeError(f"Unable to download/parse NSE bhavcopy for {day}: {last_error}")
+    return None
+
+
+def collect_history(days_back=45):
+    frames = []
+    successful_days = []
+    today = dt.date.today()
+    for offset in range(1, days_back + 1):
+        day = today - dt.timedelta(days=offset)
+        if day.weekday() >= 5:
+            continue
+        try:
+            frame = download_bhavcopy(day)
+            if frame is not None and not frame.empty:
+                frames.append(frame)
+                successful_days.append(day.isoformat())
+        except Exception as exc:
+            print(f"WARNING: {exc}")
+    if not frames:
+        raise RuntimeError("No NSE bhavcopy files could be downloaded. NSE may be temporarily blocking automated requests.")
+    history = pd.concat(frames, ignore_index=True)
+    history = history.drop_duplicates(["date", "symbol"]).sort_values(["symbol", "date"])
+    return history, successful_days
+
+
+def build_signals(constituents, history):
+    merged = history.merge(constituents, on="symbol", how="inner")
+    rows = []
+    for symbol, group in merged.groupby("symbol"):
+        group = group.sort_values("date").drop_duplicates("date").tail(25).copy()
+        if len(group) < 21:
+            continue
+        group["sma10"] = group["close"].rolling(10).mean()
+        group["sma21"] = group["close"].rolling(21).mean()
+        group["avgvol20"] = group["volume"].rolling(20).mean()
+        latest = group.iloc[-1]
+        previous = group.iloc[-2]
+        if pd.isna(latest["avgvol20"]) or pd.isna(previous["sma10"]) or pd.isna(previous["sma21"]):
+            continue
+        crossed_up = previous["sma10"] <= previous["sma21"] and latest["sma10"] > latest["sma21"]
+        crossed_down = previous["sma10"] >= previous["sma21"] and latest["sma10"] < latest["sma21"]
+        above_both = latest["close"] > latest["sma10"] and latest["close"] > latest["sma21"]
+        below_both = latest["close"] < latest["sma10"] and latest["close"] < latest["sma21"]
+        volume_ratio = latest["volume"] / latest["avgvol20"] if latest["avgvol20"] else 0
+        if crossed_up and above_both and volume_ratio >= 1.2:
+            signal = "BUY"
+            reason = "10 DMA crossed above 21 DMA; close above both averages; volume is at least 1.2x its 20-session average."
+        elif crossed_down:
+            signal = "SELL REVIEW"
+            reason = "10 DMA crossed below 21 DMA."
+        elif below_both:
+            signal = "SELL REVIEW"
+            reason = "Latest close is below both 10 DMA and 21 DMA."
+        elif latest["sma10"] > latest["sma21"] and above_both:
+            signal = "HOLD"
+            reason = "10 DMA is above 21 DMA and close is above both averages; fresh BUY conditions are not all met."
+        else:
+            signal = "NO ACTION"
+            reason = "BUY, HOLD and SELL REVIEW conditions are not met."
+        rows.append({
+            "signal": signal, "symbol": symbol, "company": latest.get("company", ""),
+            "date": latest["date"].date().isoformat(),
+            "close": round(float(latest["close"]), 2),
+            "dma10": round(float(latest["sma10"]), 2),
+            "dma21": round(float(latest["sma21"]), 2),
+            "volume": int(latest["volume"]),
+            "avg_volume20": round(float(latest["avgvol20"]), 0),
+            "volume_ratio": round(float(volume_ratio), 2),
+            "reason": reason,
+        })
+    return pd.DataFrame(rows)
+
+
+def main():
+    print("Downloading official Nifty 500 constituent list...")
+    constituents = get_constituents()
+    print(f"Constituents loaded: {len(constituents)}")
+    print("Downloading recent NSE CM UDiFF bhavcopies...")
+    history, dates = collect_history()
+    signals = build_signals(constituents, history)
+    covered = signals["symbol"].nunique() if not signals.empty else 0
+    latest_date = history["date"].max().date().isoformat()
+    if covered < 450:
+        raise RuntimeError(f"Only {covered} constituents have enough data. Refusing to issue a misleading full-universe report.")
+    signals.to_csv("daily_signals.csv", index=False)
+    order = {"BUY": 0, "SELL REVIEW": 1, "HOLD": 2, "NO ACTION": 3}
+    signals["_order"] = signals["signal"].map(order)
+    signals = signals.sort_values(["_order", "symbol"])
+    lines = [
+        "# Nifty 500 Daily Moving Average Scan",
+        "",
+        f"- Data date: **{latest_date}**",
+        f"- Constituents in official list: **{len(constituents)}**",
+        f"- Constituents with sufficient usable history: **{covered}**",
+        f"- NSE bhavcopy sessions downloaded: **{len(dates)}**",
+        f"- Source: NSE CM UDiFF Bhavcopy; constituents: NSE Indices Nifty 500 CSV",
+        "",
+        "## Signal counts",
+        "",
+    ]
+    for label in ["BUY", "SELL REVIEW", "HOLD", "NO ACTION"]:
+        lines.append(f"- **{label}:** {int((signals['signal'] == label).sum())}")
+    for label in ["BUY", "SELL REVIEW", "HOLD"]:
+        lines += ["", f"## {label}", ""]
+        subset = signals[signals["signal"] == label]
+        if subset.empty:
+            lines.append("None.")
+        else:
+            for _, r in subset.iterrows():
+                lines.append(
+                    f"- **{r['symbol']}** ({r['company']}) — Close ₹{r['close']:.2f}; "
+                    f"10 DMA ₹{r['dma10']:.2f}; 21 DMA ₹{r['dma21']:.2f}; "
+                    f"Volume {r['volume']:,}; 20-session avg {r['avg_volume20']:,.0f}; "
+                    f"ratio {r['volume_ratio']:.2f}x. {r['reason']}"
+                )
+    lines += ["", "## Coverage note", "", "Stocks with fewer than 21 usable daily sessions are excluded. This report is not generated if fewer than 450 constituents have sufficient data. Signals are technical screening outputs, not investment advice."]
+    with open("daily_report.md", "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    print(f"Report created for {latest_date}; coverage {covered}/{len(constituents)}.")
+
+
+if __name__ == "__main__":
+    main()
