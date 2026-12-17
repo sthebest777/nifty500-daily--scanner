@@ -93,6 +93,11 @@ def collect_history(days_back=45):
 
 
 def build_signals(constituents, history):
+    market_dates = sorted(history["date"].drop_duplicates().tolist())
+    if len(market_dates) < 22:
+        raise RuntimeError(f"Only {len(market_dates)} NSE sessions downloaded; at least 22 are needed.")
+    latest_market_date = market_dates[-1]
+    previous_market_date = market_dates[-2]
     merged = history.merge(constituents, on="symbol", how="inner")
     rows = []
     for symbol, group in merged.groupby("symbol"):
@@ -104,6 +109,9 @@ def build_signals(constituents, history):
         group["avgvol20"] = group["volume"].rolling(20).mean()
         latest = group.iloc[-1]
         previous = group.iloc[-2]
+        # Do not mix stale prices from a prior day into the current day's report.
+        if latest["date"] != latest_market_date or previous["date"] != previous_market_date:
+            continue
         if pd.isna(latest["avgvol20"]) or pd.isna(previous["sma10"]) or pd.isna(previous["sma21"]):
             continue
         crossed_up = previous["sma10"] <= previous["sma21"] and latest["sma10"] > latest["sma21"]
