@@ -117,19 +117,35 @@ def build_signals(constituents, history):
     previous_market_date = market_dates[-2]
     merged = history.merge(constituents, on="symbol", how="inner")
     rows = []
-    for symbol, group in merged.groupby("symbol"):
-        group = group.sort_values("date").drop_duplicates("date").tail(25).copy()
-        if len(group) < 21:
+    for _, constituent in constituents.iterrows():
+        symbol = constituent["symbol"]
+        company = constituent.get("company", "")
+        group = merged[merged["symbol"].eq(symbol)].sort_values("date").drop_duplicates("date").tail(30).copy()
+        # Keep every official constituent visible in the output, including those
+        # missing the latest session or sufficient history.
+        if len(group) < 22 or group.iloc[-1]["date"] != latest_market_date or group.iloc[-2]["date"] != previous_market_date:
+            rows.append({
+                "signal": "INSUFFICIENT DATA", "symbol": symbol, "company": company,
+                "date": latest_market_date.date().isoformat(),
+                "close": None, "dma10": None, "dma21": None, "volume": None,
+                "avg_volume20": None, "volume_ratio": None,
+                "reason": "Missing latest/prior NSE session data or fewer than 22 usable sessions."
+            })
             continue
         group["sma10"] = group["close"].rolling(10).mean()
         group["sma21"] = group["close"].rolling(21).mean()
-        group["avgvol20"] = group["volume"].rolling(20).mean()
+        # Compare today's volume with the PREVIOUS 20 sessions, excluding today.
+        group["avgvol20"] = group["volume"].shift(1).rolling(20).mean()
         latest = group.iloc[-1]
         previous = group.iloc[-2]
-        # Do not mix stale prices from a prior day into the current day's report.
-        if latest["date"] != latest_market_date or previous["date"] != previous_market_date:
-            continue
         if pd.isna(latest["avgvol20"]) or pd.isna(previous["sma10"]) or pd.isna(previous["sma21"]):
+            rows.append({
+                "signal": "INSUFFICIENT DATA", "symbol": symbol, "company": company,
+                "date": latest_market_date.date().isoformat(),
+                "close": None, "dma10": None, "dma21": None, "volume": None,
+                "avg_volume20": None, "volume_ratio": None,
+                "reason": "Insufficient valid price or volume history for indicator calculation."
+            })
             continue
         crossed_up = previous["sma10"] <= previous["sma21"] and latest["sma10"] > latest["sma21"]
         crossed_down = previous["sma10"] >= previous["sma21"] and latest["sma10"] < latest["sma21"]
@@ -172,12 +188,13 @@ def main():
     print("Downloading recent NSE CM UDiFF bhavcopies...")
     history, dates = collect_history()
     signals = build_signals(constituents, history)
-    covered = signals["symbol"].nunique() if not signals.empty else 0
+    covered = int((signals["signal"] != "INSUFFICIENT DATA").sum()) if not signals.empty else 0
+    insufficient = signals[signals["signal"] == "INSUFFICIENT DATA"]
     latest_date = history["date"].max().date().isoformat()
     if covered < 450:
-        raise RuntimeError(f"Only {covered} constituents have enough data. Refusing to issue a misleading full-universe report.")
+        raise RuntimeError(f"Only {covered} constituents have usable latest-session data; refusing to issue a misleading report.")
     signals.to_csv("daily_signals.csv", index=False)
-    order = {"BUY": 0, "SELL REVIEW": 1, "HOLD": 2, "NO ACTION": 3}
+    order = {"BUY": 0, "SELL REVIEW": 1, "HOLD": 2, "NO ACTION": 3, "INSUFFICIENT DATA": 4}
     signals["_order"] = signals["signal"].map(order)
     signals = signals.sort_values(["_order", "symbol"])
     lines = [
@@ -186,13 +203,14 @@ def main():
         f"- Data date: **{latest_date}**",
         f"- Constituents in official list: **{len(constituents)}**",
         f"- Constituents with sufficient usable history: **{covered}**",
+        f"- Constituents with insufficient/missing data: **{len(insufficient)}**",
         f"- NSE bhavcopy sessions downloaded: **{len(dates)}**",
         f"- Source: NSE CM UDiFF Bhavcopy; constituents: NSE Indices Nifty 500 CSV",
         "",
         "## Signal counts",
         "",
     ]
-    for label in ["BUY", "SELL REVIEW", "HOLD", "NO ACTION"]:
+    for label in ["BUY", "SELL REVIEW", "HOLD", "NO ACTION", "INSUFFICIENT DATA"]:
         lines.append(f"- **{label}:** {int((signals['signal'] == label).sum())}")
     for label in ["BUY", "SELL REVIEW", "HOLD"]:
         lines += ["", f"## {label}", ""]
@@ -207,7 +225,13 @@ def main():
                     f"Volume {r['volume']:,}; 20-session avg {r['avg_volume20']:,.0f}; "
                     f"ratio {r['volume_ratio']:.2f}x. {r['reason']}"
                 )
-    lines += ["", "## Coverage note", "", "Stocks with fewer than 21 usable daily sessions are excluded. This report is not generated if fewer than 450 constituents have sufficient data. Signals are technical screening outputs, not investment advice."]
+    lines += ["", "## Missing / insufficient data", ""]
+    if insufficient.empty:
+        lines.append("None.")
+    else:
+        for _, r in insufficient.iterrows():
+            lines.append(f"- **{r['symbol']}** ({r['company']}): {r['reason']}")
+    lines += ["", "## Coverage note", "", "The report accounts for every constituent in the downloaded official list. BUY volume comparison uses the latest session volume divided by the average volume of the PREVIOUS 20 sessions, excluding the latest session. Stocks marked INSUFFICIENT DATA are not assigned a trading signal. Signals are technical screening outputs, not investment advice."]
     with open("daily_report.md", "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print(f"Report created for {latest_date}; coverage {covered}/{len(constituents)}.")
