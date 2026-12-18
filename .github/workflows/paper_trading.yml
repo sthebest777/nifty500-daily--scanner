@@ -77,3 +77,36 @@ jobs:
         with:
           path: paper_trading/state.json
           key: paper-state-${{ github.run_id }}
+      - name: Email paper portfolio report
+        env:
+          MAIL_SERVER: ${{ secrets.MAIL_SERVER }}
+          MAIL_PORT: ${{ secrets.MAIL_PORT }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: |
+          python - <<'PY'
+          import os, smtplib
+          from email.message import EmailMessage
+          from pathlib import Path
+
+          required = ["MAIL_SERVER", "MAIL_PORT", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_TO"]
+          missing = [key for key in required if not os.environ.get(key)]
+          if missing:
+              raise RuntimeError("Paper portfolio email cannot be sent; missing repository secrets: " + ", ".join(missing))
+
+          report = Path("paper_trading/paper_portfolio_report.md")
+          msg = EmailMessage()
+          msg["Subject"] = "Nifty 500 Swing Paper Portfolio - " + __import__("datetime").date.today().isoformat()
+          msg["From"] = os.environ["MAIL_USERNAME"]
+          msg["To"] = os.environ["MAIL_TO"]
+          msg.set_content(report.read_text(encoding="utf-8") + "\n\nThis is a simulated portfolio only. No real trades were placed.")
+          for filename in ["paper_trading/paper_positions.csv", "paper_trading/paper_trades.csv"]:
+              path = Path(filename)
+              msg.add_attachment(path.read_bytes(), maintype="text", subtype="csv", filename=path.name)
+
+          with smtplib.SMTP_SSL(os.environ["MAIL_SERVER"], int(os.environ["MAIL_PORT"])) as server:
+              server.login(os.environ["MAIL_USERNAME"], os.environ["MAIL_PASSWORD"])
+              server.send_message(msg)
+          print("Paper portfolio email sent successfully.")
+          PY
