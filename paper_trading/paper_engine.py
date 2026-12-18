@@ -26,7 +26,9 @@ def calculate_quantity(equity: float, cash: float, entry_price: float,
     if equity <= 0 or cash <= 0 or entry_price <= 0 or stop_distance <= 0:
         return 0
     risk_budget = equity * risk_fraction
-    risk_qty = math.floor(risk_budget / stop_distance)
+    estimated_round_trip_cost_per_share = (entry_price + max(entry_price - stop_distance, 0.0)) * cost_rate
+    risk_per_share = stop_distance + estimated_round_trip_cost_per_share
+    risk_qty = math.floor(risk_budget / risk_per_share)
     cash_qty = math.floor(cash / (entry_price * (1.0 + cost_rate)))
     return max(0, min(risk_qty, cash_qty))
 
@@ -204,6 +206,42 @@ def run_paper_engine(signals: pd.DataFrame, prices: pd.DataFrame,
             })
             events.append(f"ENTRY {symbol}: {qty} shares at ₹{entry:.2f}; SL ₹{stop:.2f}; target ₹{target:.2f}")
         state["pending_entries"] = still_pending
+
+        # 2b) Also evaluate the entry session's OHLC range. The position is
+        # entered at the open, so the day's subsequent high/low can trigger it.
+        same_day_remaining = []
+        for position in state["positions"]:
+            if position["entry_date"] != latest_date:
+                same_day_remaining.append(position)
+                continue
+            symbol = position["symbol"]
+            if symbol not in latest.index:
+                same_day_remaining.append(position)
+                continue
+            bar = latest.loc[symbol]
+            if isinstance(bar, pd.DataFrame):
+                bar = bar.iloc[-1]
+            exit_price, reason = resolve_exit(
+                bar["open"], bar["high"], bar["low"], bar["close"],
+                position["stop_price"], position["target_price"]
+            )
+            if exit_price is None:
+                same_day_remaining.append(position)
+                continue
+            qty = int(position["quantity"])
+            exit_fee = qty * float(exit_price) * ESTIMATED_COST_RATE_PER_SIDE
+            pnl = qty * (float(exit_price) - float(position["entry_price"])) - float(position["entry_fee"]) - exit_fee
+            state["cash"] += qty * float(exit_price) - exit_fee
+            state["closed_trades"].append({
+                "symbol": symbol, "signal_date": position["signal_date"],
+                "entry_date": position["entry_date"], "exit_date": latest_date,
+                "quantity": qty, "entry_price": round(float(position["entry_price"]), 2),
+                "exit_price": round(float(exit_price), 2), "reason": reason,
+                "sessions_held": 0, "entry_fee": round(float(position["entry_fee"]), 2),
+                "exit_fee": round(exit_fee, 2), "net_pnl": round(pnl, 2),
+            })
+            events.append(f"ENTRY-DAY EXIT {symbol}: {reason}, net P&L ₹{pnl:,.2f}")
+        state["positions"] = same_day_remaining
 
         # 3) Queue today's BUY signals for the next available session.
         todays_buys = signals[(signals["signal"].astype(str).str.upper() == "BUY") &
