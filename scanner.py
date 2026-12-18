@@ -29,8 +29,8 @@ def get_constituents():
         try:
             response = SESSION.get(url, timeout=30)
             response.raise_for_status()
-            # NSE's official CSV has three introductory lines before its header.
-            candidate = pd.read_csv(io.BytesIO(response.content), skiprows=3, skip_blank_lines=True)
+            # The official constituent CSV starts directly with its column header.
+            candidate = pd.read_csv(io.BytesIO(response.content), skip_blank_lines=True)
             candidate.columns = [str(col).strip() for col in candidate.columns]
             if "Symbol" not in candidate.columns or "Company Name" not in candidate.columns:
                 raise RuntimeError(f"Unexpected constituent CSV columns: {list(candidate.columns)}")
