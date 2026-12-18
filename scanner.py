@@ -194,6 +194,10 @@ def main():
     if covered < 450:
         raise RuntimeError(f"Only {covered} constituents have usable latest-session data; refusing to issue a misleading report.")
     signals.to_csv("daily_signals.csv", index=False)
+    # A separate file containing BUY signals only, for the dedicated email.
+    buy_signals = signals[signals["signal"].eq("BUY")].copy()
+    buy_signals.to_csv("buy_signals.csv", index=False)
+    print(f"BUY signals found: {len(buy_signals)}")
     order = {"BUY": 0, "SELL REVIEW": 1, "HOLD": 2, "NO ACTION": 3, "INSUFFICIENT DATA": 4}
     signals["_order"] = signals["signal"].map(order)
     signals = signals.sort_values(["_order", "symbol"])
