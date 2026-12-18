@@ -30,6 +30,7 @@ jobs:
       - name: Run paper engine unit tests
         run: |
           cd paper_trading
+          python -m py_compile paper_engine.py run_paper.py
           python -m unittest -v test_paper_engine.py
 
   paper-run:
