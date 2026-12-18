@@ -117,7 +117,11 @@ def main():
         raise RuntimeError("daily_signals.csv not found. Run scanner.py before the paper engine.")
     signals = pd.read_csv(signals_path)
     history = download_history()
-    result = run_paper_engine(\n        signals, history,\n        state_path=Path(__file__).with_name("state.json"),\n        output_dir=Path(__file__).parent,\n    )
+    result = run_paper_engine(
+        signals, history,
+        state_path=Path(__file__).with_name("state.json"),
+        output_dir=Path(__file__).parent,
+    )
     print("Paper portfolio date:", result["date"])
     print("Equity: ₹{:,.2f}".format(result["equity"]))
     print("Open positions:", result["open_positions"])
