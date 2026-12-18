@@ -36,6 +36,7 @@ jobs:
           path: |
             daily_report.md
             daily_signals.csv
+            buy_signals.csv
           if-no-files-found: error
           retention-days: 30
 
@@ -79,4 +80,46 @@ jobs:
               server.login(os.environ["MAIL_USERNAME"], os.environ["MAIL_PASSWORD"])
               server.send_message(msg)
           print("Daily report email sent successfully.")
+          PY
+
+      - name: Email BUY signals only
+        env:
+          MAIL_SERVER: ${{ secrets.MAIL_SERVER }}
+          MAIL_PORT: ${{ secrets.MAIL_PORT }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: |
+          python - <<'PY'
+          import os, smtplib
+          from email.message import EmailMessage
+          from pathlib import Path
+          import pandas as pd
+
+          required = ["MAIL_SERVER", "MAIL_PORT", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_TO"]
+          missing = [key for key in required if not os.environ.get(key)]
+          if missing:
+              raise RuntimeError("BUY email cannot be sent; missing GitHub Actions secrets: " + ", ".join(missing))
+
+          buys = pd.read_csv("buy_signals.csv")
+          msg = EmailMessage()
+          msg["Subject"] = "Nifty 500 BUY Signals Only - " + __import__("datetime").date.today().isoformat()
+          msg["From"] = os.environ["MAIL_USERNAME"]
+          msg["To"] = os.environ["MAIL_TO"]
+
+          if buys.empty:
+              msg.set_content("Today's Nifty 500 scan found no BUY signals. No stocks met all the defined BUY conditions.")
+          else:
+              msg.set_content(
+                  f"Today's Nifty 500 scan identified {len(buys)} BUY signal(s).\n\n"
+                  "Only stocks classified as BUY are included in the attached CSV.\n"
+                  "Please review the technical indicators and do your own assessment before acting."
+              )
+              path = Path("buy_signals.csv")
+              msg.add_attachment(path.read_bytes(), maintype="text", subtype="csv", filename=path.name)
+
+          with smtplib.SMTP_SSL(os.environ["MAIL_SERVER"], int(os.environ["MAIL_PORT"])) as server:
+              server.login(os.environ["MAIL_USERNAME"], os.environ["MAIL_PASSWORD"])
+              server.send_message(msg)
+          print(f"BUY-only email sent successfully. BUY count: {len(buys)}")
           PY
