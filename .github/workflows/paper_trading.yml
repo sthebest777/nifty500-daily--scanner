@@ -1,0 +1,79 @@
+name: Nifty 500 Swing Paper Trading
+
+on:
+  pull_request:
+    paths:
+      - "paper_trading/**"
+      - ".github/workflows/paper_trading.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nifty500-paper-trading
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run paper engine unit tests
+        run: |
+          cd paper_trading
+          python -m unittest -v test_paper_engine.py
+
+  paper-run:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Restore paper portfolio state
+        uses: actions/cache/restore@v4
+        with:
+          path: paper_trading/state.json
+          key: paper-state-${{ github.run_id }}
+          restore-keys: |
+            paper-state-
+      - name: Run existing Nifty 500 scanner (unchanged)
+        run: python scanner.py
+      - name: Run paper-trading simulation
+        run: |
+          cd paper_trading
+          python -m unittest -v test_paper_engine.py
+          python run_paper.py
+      - name: Upload paper portfolio reports and state
+        uses: actions/upload-artifact@v4
+        with:
+          name: nifty500-paper-portfolio-${{ github.run_id }}
+          path: |
+            paper_trading/paper_portfolio_report.md
+            paper_trading/paper_positions.csv
+            paper_trading/paper_trades.csv
+            paper_trading/paper_portfolio_summary.json
+            paper_trading/state.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Save paper portfolio state
+        uses: actions/cache/save@v4
+        with:
+          path: paper_trading/state.json
+          key: paper-state-${{ github.run_id }}
