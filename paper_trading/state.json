@@ -1,8 +1,21 @@
 {
-  "initial_capital": 100000.0,
   "cash": 100000.0,
+  "initial_capital": 100000.0,
+  "last_processed_date": "2026-12-17",
   "open_positions": [],
-  "pending_entries": [],
-  "trades": [],
-  "last_processed_date": null
+  "pending_entries": [
+    {
+      "dma21": 126.23,
+      "signal_close": 131.95,
+      "signal_date": "2026-12-17",
+      "symbol": "CESC"
+    },
+    {
+      "dma21": 1812.45,
+      "signal_close": 1883.9,
+      "signal_date": "2026-12-17",
+      "symbol": "IPCALAB"
+    }
+  ],
+  "trades": []
 }
