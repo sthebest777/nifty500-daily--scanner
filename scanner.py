@@ -5,7 +5,10 @@ import requests
 import pandas as pd
 
 # Official Nifty 500 constituent list and NSE end-of-day CM UDiFF Bhavcopy.
-CONSTITUENTS_URL = "https://www.niftyindices.com/Index_Constituent/ind_nifty500list.csv"
+CONSTITUENTS_URLS = [
+    "https://archives.nseindia.com/content/indices/ind_nifty500list.csv",
+    "https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv",
+]
 BHAVCOPY_BASES = [
     "https://archives.nseindia.com/content/cm/",
     "https://nsearchives.nseindia.com/content/cm/",
@@ -20,11 +23,25 @@ SESSION.headers.update(HEADERS)
 
 
 def get_constituents():
-    response = SESSION.get(CONSTITUENTS_URL, timeout=30)
-    response.raise_for_status()
-    df = pd.read_csv(io.BytesIO(response.content))
-    symbol_col = next((c for c in df.columns if c.strip().lower() in ("symbol", "symbol ")), None)
-    name_col = next((c for c in df.columns if c.strip().lower() in ("company name", "companyname")), None)
+    last_error = None
+    df = None
+    for url in CONSTITUENTS_URLS:
+        try:
+            response = SESSION.get(url, timeout=30)
+            response.raise_for_status()
+            # NSE's official CSV has three introductory lines before its header.
+            candidate = pd.read_csv(io.BytesIO(response.content), skiprows=3, skip_blank_lines=True)
+            candidate.columns = [str(col).strip() for col in candidate.columns]
+            if "Symbol" not in candidate.columns or "Company Name" not in candidate.columns:
+                raise RuntimeError(f"Unexpected constituent CSV columns: {list(candidate.columns)}")
+            df = candidate
+            break
+        except Exception as exc:
+            last_error = exc
+    if df is None:
+        raise RuntimeError(f"Unable to retrieve/parse official NSE Nifty 500 constituent list: {last_error}")
+    symbol_col = "Symbol"
+    name_col = "Company Name"
     if not symbol_col:
         raise RuntimeError(f"Could not identify Symbol column in constituents CSV. Columns: {list(df.columns)}")
     result = df[[symbol_col] + ([name_col] if name_col else [])].copy()
