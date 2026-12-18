@@ -1,0 +1,91 @@
+name: Nifty 500 Paper Trading (Test Branch)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  paper-trading:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out test branch
+        uses: actions/checkout@v4
+        with:
+          ref: paper-trading-test
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run paper engine unit tests
+        run: python -m unittest discover -s paper_trading -p "test_*.py" -v
+
+      - name: Run existing Nifty 500 scanner (unchanged)
+        run: python scanner.py
+
+      - name: Run simulated paper trader
+        run: python paper_trading/paper_engine.py
+
+      - name: Upload paper-trading reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: nifty500-paper-trading-test
+          path: |
+            paper_trading_report.md
+            paper_positions.csv
+            paper_trade_history.csv
+            paper_trading/state.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Email paper-trading report (if Gmail secrets exist)
+        env:
+          MAIL_SERVER: \${{ secrets.MAIL_SERVER }}
+          MAIL_PORT: \${{ secrets.MAIL_PORT }}
+          MAIL_USERNAME: \${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: \${{ secrets.MAIL_PASSWORD }}
+          MAIL_TO: \${{ secrets.MAIL_TO }}
+        run: |
+          python - <<'PY'
+          import os, smtplib
+          from email.message import EmailMessage
+          from pathlib import Path
+          required = ["MAIL_SERVER", "MAIL_PORT", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_TO"]
+          missing = [k for k in required if not os.environ.get(k)]
+          if missing:
+              print("Email skipped; missing secrets: " + ", ".join(missing))
+              raise SystemExit(0)
+          msg = EmailMessage()
+          msg["Subject"] = "Nifty 500 Paper Trading - Test Report"
+          msg["From"] = os.environ["MAIL_USERNAME"]
+          msg["To"] = os.environ["MAIL_TO"]
+          msg.set_content(Path("paper_trading_report.md").read_text(encoding="utf-8"))
+          for filename in ["paper_positions.csv", "paper_trade_history.csv"]:
+              path = Path(filename)
+              msg.add_attachment(path.read_bytes(), maintype="text", subtype="csv", filename=path.name)
+          with smtplib.SMTP_SSL(os.environ["MAIL_SERVER"], int(os.environ["MAIL_PORT"])) as server:
+              server.login(os.environ["MAIL_USERNAME"], os.environ["MAIL_PASSWORD"])
+              server.send_message(msg)
+          print("Paper-trading test report email sent.")
+          PY
+
+      - name: Persist paper state on test branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add paper_trading/state.json
+          if git diff --cached --quiet; then
+            echo "No paper state changes to commit."
+          else
+            git commit -m "Update simulated paper-trading state"
+            git push origin paper-trading-test
+          fi
