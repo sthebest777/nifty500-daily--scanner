@@ -100,38 +100,33 @@ def run_backtest(frames):
                 continue
             timeline.setdefault(ts, []).append((symbol, row))
 
-    current_day = None
-    last_close_by_symbol = {}
+    # Replay one session at a time. Alerts and positions are never carried overnight.
+    by_day = {}
     for ts in sorted(timeline):
-        day = ts.date()
-        if current_day is not None and day != current_day:
-            # Alerts cannot carry over to the next trading session.
-            state["alerts"].clear()
-        current_day = day
-        for symbol, row in sorted(timeline[ts], key=lambda item: item[0]):
-            event = engine.process_bar(state, symbol, row, ts)
-            if event:
-                events.append(event)
-            last_close_by_symbol[symbol] = (ts, float(row["close"]))
+        by_day.setdefault(ts.date(), []).append(ts)
 
-        # At the last available candle of a session, flatten any residual positions.
-        next_day_exists = any(t.date() > day for t in timeline if t > ts)
-        if not next_day_exists:
-            # This is the final data timestamp; final residual positions are closed below.
-            pass
+    for day, day_times in sorted(by_day.items()):
+        state["alerts"].clear()
+        day_closes = {}
+        for ts in day_times:
+            for symbol, row in sorted(timeline[ts], key=lambda item: item[0]):
+                event = engine.process_bar(state, symbol, row, ts)
+                if event:
+                    events.append(event)
+                day_closes[symbol] = (ts, float(row["close"]))
 
-    # Defensive close for symbols whose feed did not provide a 15:20 candle.
-    for pos in list(state["open_positions"]):
-        last = last_close_by_symbol.get(pos["symbol"])
-        if last:
-            ts, price = last
-            trade = engine.close_position(state, pos, price, ts.isoformat(), "END_OF_DATA")
-            state["open_positions"].remove(pos)
-            events.append({
-                "time": ts.isoformat(), "symbol": pos["symbol"],
-                "event": "END_OF_DATA", "price": trade["exit_price"],
-                "detail": f"Closed at final available candle; net P&L ₹{trade['net_pnl']:.2f}",
-            })
+        # If a symbol had no 15:20 candle, flatten its position at its final candle of the day.
+        for pos in list(state["open_positions"]):
+            last = day_closes.get(pos["symbol"])
+            if last:
+                ts, price = last
+                trade = engine.close_position(state, pos, price, ts.isoformat(), "SESSION_END_FALLBACK")
+                state["open_positions"].remove(pos)
+                events.append({
+                    "time": ts.isoformat(), "symbol": pos["symbol"],
+                    "event": "SESSION_END_FALLBACK", "price": trade["exit_price"],
+                    "detail": f"Closed at final session candle; net P&L ₹{trade['net_pnl']:.2f}",
+                })
     return state, events
 
 
