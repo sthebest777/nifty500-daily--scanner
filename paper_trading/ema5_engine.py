@@ -1,6 +1,6 @@
 """5 EMA short-only intraday paper trader. Yahoo Finance 5m data; simulation only."""
 from __future__ import annotations
-import datetime as dt, json, math, time
+import datetime as dt, io, json, math, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import pandas as pd
@@ -37,7 +37,7 @@ def get_symbols():
     for url in URLS:
         try:
             r=requests.get(url,headers=HEADERS,timeout=25); r.raise_for_status()
-            df=pd.read_csv(pd.io.common.BytesIO(r.content))
+            df=pd.read_csv(io.BytesIO(r.content))
             symbols=sorted(set(df["Symbol"].dropna().astype(str).str.strip()))
             if len(symbols)<450: raise ValueError(f"Only {len(symbols)} symbols returned")
             return [s+".NS" for s in symbols]
