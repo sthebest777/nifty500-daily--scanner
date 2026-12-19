@@ -1,20 +1,45 @@
 {
-  "cash": 100000.0,
+  "cash": 61199.238,
   "initial_capital": 100000.0,
-  "last_processed_date": "2026-12-17",
-  "open_positions": [],
-  "pending_entries": [
+  "last_processed_date": "2026-12-18",
+  "open_positions": [
     {
-      "dma21": 126.23,
-      "signal_close": 131.95,
+      "entry_date": "2026-12-18",
+      "entry_price": 132.0,
+      "estimated_buy_cost": 19.93,
+      "last_close": 133.1,
+      "quantity": 151,
+      "sessions_held": 0,
       "signal_date": "2026-12-17",
-      "symbol": "CESC"
+      "stop_price": 126.23,
+      "symbol": "CESC",
+      "target_price": 143.54
     },
     {
-      "dma21": 1812.45,
-      "signal_close": 1883.9,
+      "entry_date": "2026-12-18",
+      "entry_price": 1883.0,
+      "estimated_buy_cost": 18.83,
+      "last_close": 1873.1,
+      "quantity": 10,
+      "sessions_held": 0,
       "signal_date": "2026-12-17",
-      "symbol": "IPCALAB"
+      "stop_price": 1812.45,
+      "symbol": "IPCALAB",
+      "target_price": 2024.1
+    }
+  ],
+  "pending_entries": [
+    {
+      "dma21": 5160.83,
+      "signal_close": 5392.5,
+      "signal_date": "2026-12-18",
+      "symbol": "ALKEM"
+    },
+    {
+      "dma21": 240.89,
+      "signal_close": 251.64,
+      "signal_date": "2026-12-18",
+      "symbol": "PFOCUS"
     }
   ],
   "trades": []
