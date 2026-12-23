@@ -3,6 +3,7 @@ import datetime as dt
 import io
 import time
 import zipfile
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import pandas as pd
@@ -50,8 +51,9 @@ def download_ohlcv(day):
 
 def collect_ohlcv(calendar_days=100):
     frames = []
+    india_today = dt.datetime.now(ZoneInfo("Asia/Kolkata")).date()
     for offset in range(1, calendar_days + 1):
-        day = dt.date.today() - dt.timedelta(days=offset)
+        day = india_today - dt.timedelta(days=offset)
         if day.weekday() >= 5:
             continue
         frame = download_ohlcv(day)
@@ -138,7 +140,8 @@ def run_engine():
     constituents = get_constituents()
     history = collect_ohlcv()
     latest_date = history["date"].max().date()
-    if (dt.date.today() - latest_date.date()).days > 5:
+    india_today = dt.datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    if (india_today - latest_date).days > 5:
         raise RuntimeError(f"Latest NSE data is stale: {latest_date}. No report will be issued.")
     benchmark_return = fetch_nifty50_return()
     fundamentals = load_fundamentals()
@@ -178,14 +181,14 @@ def run_engine():
     )
     output.to_csv(OUTPUT_FILE, index=False)
     complete = output[output["data_complete"]]
-    eligible = complete[complete["total_score"] >= 65]
+    eligible = complete[complete["total_score"] >= 65].head(5)
     lines = [
         "# Nifty 500 Smart Stock Selection — PAPER ONLY", "",
         f"- NSE data date: **{latest_date}**",
         f"- Nifty 50 20-session return: **{benchmark_return:.2f}%**",
         f"- Constituents checked: **{len(output)}**",
         f"- Complete fundamental + technical + risk records: **{len(complete)}**",
-        f"- Eligible (score 65+): **{len(eligible)}**",
+        f"- Eligible paper-trade candidates (maximum 5): **{len(eligible)}**",
         f"- Incomplete records excluded: **{len(output) - len(complete)}**", "",
         "## Top eligible stocks", "",
     ]
@@ -203,7 +206,7 @@ def run_engine():
     lines += ["", "## Data-quality and safety", "",
         "Fundamental values come only from data/fundamentals.csv maintained in this repository. Missing fields are not estimated and prevent eligibility.",
         "NSE CM UDiFF Bhavcopy supplies OHLCV. Nifty 50 benchmark return is fetched from Yahoo Finance's free chart endpoint.",
-        "Position sizing uses ₹1,00,000 virtual capital, 1% risk per trade, 2:1 reward/risk and a maximum 20-session holding period.",
+        "Position sizing uses ₹1,00,000 virtual capital, 1% risk per trade, 2:1 reward/risk and a maximum 20-session holding period. The report lists at most five paper-trade candidates; it does not maintain an open-position ledger or simulate exits across days.",
         "**PAPER ONLY: this program does not connect to a broker and cannot place live orders.**"]
     REPORT_FILE.write_text("\n".join(lines), encoding="utf-8")
     print(f"Created {REPORT_FILE} and {OUTPUT_FILE}; eligible={len(eligible)}, complete={len(complete)}.")
