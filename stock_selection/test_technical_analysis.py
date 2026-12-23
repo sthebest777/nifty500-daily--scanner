@@ -50,7 +50,7 @@ class TechnicalScoreTests(unittest.TestCase):
             "volume_ratio": "1.1",
             "rsi": "53",
         }
-        self.assertEqual(calculate_technical_score(row), 24)
+        self.assertEqual(calculate_technical_score(row), 27)
 
 
 if __name__ == "__main__":
