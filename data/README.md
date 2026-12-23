@@ -7,11 +7,11 @@ The engine consumes `data/fundamentals.csv`. The test branch now contains a smal
 1. Open [MCAPITAL Financial Market Data Downloader](https://mcapital.in/tools/financial-market-data-downloader).
 2. Create/sign in to its free account. Select the Nifty 500 companies (or download all companies and filter to Nifty 500).
 3. Export the company-metrics CSV with NSE symbol, company, sector, quarterly revenue/sales growth, quarterly net-profit growth, ROE, ROCE and debt/equity.
-4. If the metrics export does not contain operating cash flow, download the annual financial/cash-flow export separately and verify the latest annual operating cash flow against company filings. Do not infer cash flow from profit.
+4. If the metrics export does not contain operating cash flow, download the annual financial/cash-flow export separately as `data/source_exports/annual_cashflow.csv` and pass it with `--cashflow`. Verify the latest annual operating cash flow against company filings. Do not infer cash flow from profit.
 5. Save the combined file as `data/source_exports/fundamentals_export.csv` in this branch. Keep the original download as an audit copy.
 6. Run:
    ```bash
-   python -m stock_selection.import_fundamentals --input data/source_exports/fundamentals_export.csv --source "MCAPITAL export + company filings"
+   python -m stock_selection.import_fundamentals --input data/source_exports/fundamentals_export.csv --cashflow data/source_exports/annual_cashflow.csv --source "MCAPITAL export + company filings"
    ```
 7. Review the printed complete/incomplete row counts, commit the updated `data/fundamentals.csv`, then run the paper-only engine workflow.
 
