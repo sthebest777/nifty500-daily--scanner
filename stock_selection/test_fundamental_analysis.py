@@ -26,10 +26,10 @@ class FundamentalScoreTests(unittest.TestCase):
         }
         self.assertEqual(calculate_fundamental_score(row), 0)
 
-    def test_missing_values_do_not_crash(self):
-        self.assertEqual(calculate_fundamental_score({}), 3)
+    def test_missing_values_do_not_receive_points(self):
+        self.assertEqual(calculate_fundamental_score({}), 0)
 
-    def test_invalid_numeric_values_do_not_crash(self):
+    def test_invalid_numeric_values_do_not_receive_points(self):
         row = {
             "sales_growth_yoy_pct": "NA",
             "profit_growth_yoy_pct": "",
@@ -38,7 +38,7 @@ class FundamentalScoreTests(unittest.TestCase):
             "debt_equity": "NA",
             "operating_cash_flow_positive": "no",
         }
-        self.assertEqual(calculate_fundamental_score(row), 3)
+        self.assertEqual(calculate_fundamental_score(row), 0)
 
 
 if __name__ == "__main__":
