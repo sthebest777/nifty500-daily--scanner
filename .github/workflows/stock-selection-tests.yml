@@ -1,6 +1,7 @@
 name: Smart Stock Selection - Fundamental Tests
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - stock-selection-test
