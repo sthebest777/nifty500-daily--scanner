@@ -1,10 +1,7 @@
-"""Import a downloaded free-source CSV into the engine's canonical fundamentals file.
-
-Expected input headers may be canonical names or common export aliases. This tool
-never fills unavailable values; incomplete rows remain ineligible.
-"""
+"""Import a downloaded free-source CSV into the engine's canonical fundamentals file."""
 import argparse
 import csv
+import re
 from datetime import date
 from pathlib import Path
 
@@ -21,21 +18,25 @@ ALIASES = {
     "sector": ["sector", "industry"],
     "quarter": ["quarter", "period", "period_ending", "reporting_period"],
     "sales_growth_yoy_pct": ["sales_growth_yoy_pct", "revenue_growth_quarter_yoy_pct",
-                             "sales_growth", "qtr_sales_var", "quarterly_sales_growth"],
+                             "sales_growth", "qtr_sales_var", "quarterly_sales_growth",
+                             "Revenue Growth Quarter YoY (%)"],
     "profit_growth_yoy_pct": ["profit_growth_yoy_pct", "net_profit_growth_quarter_yoy_pct",
-                              "profit_growth", "qtr_profit_var", "quarterly_profit_growth"],
+                              "profit_growth", "qtr_profit_var", "quarterly_profit_growth",
+                              "Net Profit Growth Quarter YoY (%)"],
     "roe_pct": ["roe_pct", "roe", "return_on_equity"],
     "roce_pct": ["roce_pct", "roce", "return_on_capital_employed"],
     "debt_equity": ["debt_equity", "debt_to_equity", "debt/equity"],
     "operating_cash_flow_positive": ["operating_cash_flow_positive", "ocf_positive",
                                       "positive_operating_cash_flow"],
+    "operating_cash_flow": ["operating_cash_flow", "cash_from_operating_activities",
+                            "net_cash_from_operating_activities", "cash_flow_from_operating_activities"],
     "data_source": ["data_source", "source", "source_name"],
     "updated_date": ["updated_date", "as_of_date", "download_date"],
 }
 
 
 def norm_key(key):
-    return str(key).strip().lower().replace("-", "_")
+    return re.sub(r"[^a-z0-9]", "", str(key).strip().lower())
 
 
 def first(row, aliases):
@@ -48,7 +49,8 @@ def first(row, aliases):
 
 
 def normalise(row, source_label):
-    result = {field: first(row, aliases) for field, aliases in ALIASES.items()}
+    result = {field: first(row, aliases) for field, aliases in ALIASES.items()
+              if field in FIELDS}
     if not result["symbol"]:
         raise ValueError("A source row has no NSE symbol.")
     result["symbol"] = result["symbol"].upper().strip()
@@ -56,8 +58,11 @@ def normalise(row, source_label):
                   "roce_pct", "debt_equity"):
         value = result[field].replace(",", "").replace("%", "").strip()
         if value:
-            float(value)  # reject non-numeric financial values
+            float(value)
             result[field] = value
+    if not result["operating_cash_flow_positive"] and result.get("operating_cash_flow"):
+        amount = result["operating_cash_flow"].replace(",", "").strip()
+        result["operating_cash_flow_positive"] = "yes" if float(amount) > 0 else "no"
     ocf = result["operating_cash_flow_positive"].lower()
     if ocf in {"true", "1", "positive", "yes", "y"}:
         result["operating_cash_flow_positive"] = "yes"
