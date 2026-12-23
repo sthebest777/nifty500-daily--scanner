@@ -1,34 +1,39 @@
-# Quarterly fundamentals CSV — maintenance guide
+# Quarterly fundamentals — collection, import and quality control
 
-The Smart Stock Selection workflow reads `data/fundamentals.csv`. Keep one current row per NSE symbol. The file is deliberately a manually maintained input: the engine does not invent financial values or scrape unverified figures.
+The engine consumes `data/fundamentals.csv`. The test branch now contains a small **verified partial-data seed** from the publicly visible Screener Nifty 500 screen. It includes only quarterly sales growth, quarterly profit growth and ROCE where displayed. Missing ROE, debt/equity and operating-cash-flow values are intentionally blank, so these rows are **not eligible** until completed.
 
-## Free sources to use
+## Free data collection route
 
-Use these sources in this order:
+1. Open [MCAPITAL Financial Market Data Downloader](https://mcapital.in/tools/financial-market-data-downloader).
+2. Create/sign in to its free account. Select the Nifty 500 companies (or download all companies and filter to Nifty 500).
+3. Export the company-metrics CSV with NSE symbol, company, sector, quarterly revenue/sales growth, quarterly net-profit growth, ROE, ROCE and debt/equity.
+4. If the metrics export does not contain operating cash flow, download the annual financial/cash-flow export separately and verify the latest annual operating cash flow against company filings. Do not infer cash flow from profit.
+5. Save the combined file as `data/source_exports/fundamentals_export.csv` in this branch. Keep the original download as an audit copy.
+6. Run:
+   ```bash
+   python -m stock_selection.import_fundamentals --input data/source_exports/fundamentals_export.csv --source "MCAPITAL export + company filings"
+   ```
+7. Review the printed complete/incomplete row counts, commit the updated `data/fundamentals.csv`, then run the paper-only engine workflow.
 
-1. **Company investor-relations website** — quarterly results, investor presentations, annual reports and cash-flow statements.
-2. **NSE corporate filings** — exchange-filed quarterly results and annual reports: https://www.nseindia.com/companies-listing/corporate-filings-financial-results
-3. **Screener.in** — free company financial summaries and ratios; cross-check important figures against the company's filings: https://www.screener.in/
+The importer accepts canonical field names and common aliases. It rejects duplicate symbols, non-numeric financial values and unrecognised cash-flow flags. It never fills missing data. The importer writes the normalized file, so retain a copy of the seeded CSV before replacing it if you want an audit trail.
 
-## CSV field instructions
+## Current seeded data and limitations
 
-- `symbol`: exact NSE trading symbol, e.g. `RELIANCE`.
-- `company_name`, `sector`: descriptive fields.
-- `quarter`: reporting period, e.g. `Q2 FY27`.
-- `sales_growth_yoy_pct`: year-on-year sales/revenue growth percentage for the latest reported quarter.
-- `profit_growth_yoy_pct`: year-on-year net-profit growth percentage for the same quarter.
-- `roe_pct`, `roce_pct`: latest reported annual ROE and ROCE percentages.
-- `debt_equity`: debt-to-equity ratio (not a percentage).
-- `operating_cash_flow_positive`: enter only `yes` or `no`, based on the latest annual cash-flow statement.
-- `data_source`: source name and/or URL used.
-- `updated_date`: date checked, in YYYY-MM-DD format.
+The seed uses values visible in the [Screener Nifty 500 screen](https://www.screener.in/company/CNX500/) as checked on 2026-12-23. It is a partial sample, not a complete Nifty 500 fundamentals dataset. Screener's displayed screen includes latest quarterly sales/profit variation and ROCE for some listed constituents; it does not provide every field needed by this scoring model in that table. Do not label these rows as fully verified or eligible.
 
-Enter numeric percentages as numbers only (e.g. `12.5`, not `12.5%`). Do not enter commas in numbers. Do not use estimates, stale values, or blank placeholders to make a company appear complete.
+For a complete row, verify:
+- latest reported quarter's YoY revenue growth and net-profit growth (prefer consolidated numbers consistently);
+- latest annual ROE, ROCE and debt/equity;
+- positive/negative operating cash flow from the latest annual cash-flow statement.
 
-## Important safeguards
+Use company investor-relations filings and [NSE Integrated Filing – Financials](https://www.nseindia.com/companies-listing/corporate-filings-financial-results) to verify source figures. Record reporting period, source and update date. Where a field is unavailable, leave it blank.
 
-- One row per symbol; remove/replace the older row when a new quarterly result is checked.
-- If a value is unavailable or unclear, leave it blank. That stock will be marked **INCOMPLETE DATA** and excluded from eligible paper-trade candidates.
-- Do not copy figures from one company to another.
-- The current CSV is a blank template. Until genuine data is added, the daily report is expected to show zero eligible candidates.
-- This is a research and paper-only screening aid, not a recommendation to buy or sell.
+## CSV schema
+
+`symbol,company_name,sector,quarter,sales_growth_yoy_pct,profit_growth_yoy_pct,roe_pct,roce_pct,debt_equity,operating_cash_flow_positive,data_source,updated_date`
+
+Percentages are numeric values without a percent sign. Debt/equity is a ratio. Operating cash flow must be `yes` or `no`.
+
+## Eligibility and safety
+
+A row missing any required fundamental field is marked incomplete by the stock ranking engine and excluded from eligible paper-trade candidates. This is deliberate. The daily workflow remains manual-only; no broker connection or live orders are enabled.
