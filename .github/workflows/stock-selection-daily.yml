@@ -1,0 +1,86 @@
+name: Smart Stock Selection - Paper Only
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stock-selection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out test branch
+        uses: actions/checkout@v4
+        with:
+          ref: stock-selection-test
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run all stock-selection tests
+        run: python -m unittest discover -s stock_selection -p "test_*.py" -v
+
+      - name: Run Smart Stock Selection engine
+        run: python -m stock_selection.engine
+
+      - name: Upload stock-selection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-stock-selection-paper-report
+          path: |
+            stock_selection_report.md
+            stock_selection_report.csv
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Email stock-selection report
+        env:
+          MAIL_SERVER: ${{ secrets.MAIL_SERVER }}
+          MAIL_PORT: ${{ secrets.MAIL_PORT }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: |
+          python - <<'PY'
+          import os
+          import smtplib
+          from datetime import date
+          from email.message import EmailMessage
+          from pathlib import Path
+
+          required = ["MAIL_SERVER", "MAIL_PORT", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_TO"]
+          missing = [name for name in required if not os.environ.get(name)]
+          if missing:
+              raise RuntimeError("Missing existing email secrets: " + ", ".join(missing))
+
+          report = Path("stock_selection_report.md")
+          csv_file = Path("stock_selection_report.csv")
+          if not report.exists() or not csv_file.exists():
+              raise RuntimeError("Stock-selection output is missing; email not sent.")
+
+          msg = EmailMessage()
+          msg["Subject"] = "Nifty 500 Smart Stock Selection - PAPER ONLY - " + date.today().isoformat()
+          msg["From"] = os.environ["MAIL_USERNAME"]
+          msg["To"] = os.environ["MAIL_TO"]
+          msg.set_content(
+              "Your Nifty 500 Smart Stock Selection report is attached.\n\n"
+              "This is a paper-only research report. No broker connection or live orders are used.\n"
+              "Stocks with incomplete fundamental or market data are excluded from eligibility.\n"
+              "Please review the data-quality notes in the report."
+          )
+          msg.add_attachment(report.read_bytes(), maintype="text", subtype="markdown", filename=report.name)
+          msg.add_attachment(csv_file.read_bytes(), maintype="text", subtype="csv", filename=csv_file.name)
+
+          with smtplib.SMTP_SSL(os.environ["MAIL_SERVER"], int(os.environ["MAIL_PORT"])) as server:
+              server.login(os.environ["MAIL_USERNAME"], os.environ["MAIL_PASSWORD"])
+              server.send_message(msg)
+          print("Smart Stock Selection paper-only report email sent.")
+          PY
