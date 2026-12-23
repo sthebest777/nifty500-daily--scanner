@@ -1,0 +1,101 @@
+"""Import a downloaded free-source CSV into the engine's canonical fundamentals file.
+
+Expected input headers may be canonical names or common export aliases. This tool
+never fills unavailable values; incomplete rows remain ineligible.
+"""
+import argparse
+import csv
+from datetime import date
+from pathlib import Path
+
+OUTPUT = Path("data/fundamentals.csv")
+FIELDS = [
+    "symbol", "company_name", "sector", "quarter",
+    "sales_growth_yoy_pct", "profit_growth_yoy_pct", "roe_pct",
+    "roce_pct", "debt_equity", "operating_cash_flow_positive",
+    "data_source", "updated_date",
+]
+ALIASES = {
+    "symbol": ["symbol", "nse_symbol", "nse code", "nse_code", "trading_symbol"],
+    "company_name": ["company_name", "company", "name"],
+    "sector": ["sector", "industry"],
+    "quarter": ["quarter", "period", "period_ending", "reporting_period"],
+    "sales_growth_yoy_pct": ["sales_growth_yoy_pct", "revenue_growth_quarter_yoy_pct",
+                             "sales_growth", "qtr_sales_var", "quarterly_sales_growth"],
+    "profit_growth_yoy_pct": ["profit_growth_yoy_pct", "net_profit_growth_quarter_yoy_pct",
+                              "profit_growth", "qtr_profit_var", "quarterly_profit_growth"],
+    "roe_pct": ["roe_pct", "roe", "return_on_equity"],
+    "roce_pct": ["roce_pct", "roce", "return_on_capital_employed"],
+    "debt_equity": ["debt_equity", "debt_to_equity", "debt/equity"],
+    "operating_cash_flow_positive": ["operating_cash_flow_positive", "ocf_positive",
+                                      "positive_operating_cash_flow"],
+    "data_source": ["data_source", "source", "source_name"],
+    "updated_date": ["updated_date", "as_of_date", "download_date"],
+}
+
+
+def norm_key(key):
+    return str(key).strip().lower().replace("-", "_")
+
+
+def first(row, aliases):
+    lookup = {norm_key(k): v for k, v in row.items()}
+    for alias in aliases:
+        value = lookup.get(norm_key(alias), "")
+        if value is not None and str(value).strip():
+            return str(value).strip()
+    return ""
+
+
+def normalise(row, source_label):
+    result = {field: first(row, aliases) for field, aliases in ALIASES.items()}
+    if not result["symbol"]:
+        raise ValueError("A source row has no NSE symbol.")
+    result["symbol"] = result["symbol"].upper().strip()
+    for field in ("sales_growth_yoy_pct", "profit_growth_yoy_pct", "roe_pct",
+                  "roce_pct", "debt_equity"):
+        value = result[field].replace(",", "").replace("%", "").strip()
+        if value:
+            float(value)  # reject non-numeric financial values
+            result[field] = value
+    ocf = result["operating_cash_flow_positive"].lower()
+    if ocf in {"true", "1", "positive", "yes", "y"}:
+        result["operating_cash_flow_positive"] = "yes"
+    elif ocf in {"false", "0", "negative", "no", "n"}:
+        result["operating_cash_flow_positive"] = "no"
+    elif ocf:
+        raise ValueError(f"Unrecognised operating cash flow flag for {result['symbol']}: {ocf}")
+    result["data_source"] = result["data_source"] or source_label
+    result["updated_date"] = result["updated_date"] or date.today().isoformat()
+    return result
+
+
+def import_file(input_path, source_label):
+    with Path(input_path).open(newline="", encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle)
+        if not reader.fieldnames:
+            raise ValueError("Input CSV has no header row.")
+        rows = [normalise(row, source_label) for row in reader]
+    if not rows:
+        raise ValueError("Input CSV contains no data rows.")
+    symbols = [row["symbol"] for row in rows]
+    if len(symbols) != len(set(symbols)):
+        raise ValueError("Duplicate NSE symbols found; resolve duplicates before import.")
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    with OUTPUT.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+    complete = sum(all(row[f].strip() for f in (
+        "sales_growth_yoy_pct", "profit_growth_yoy_pct", "roe_pct", "roce_pct",
+        "debt_equity", "operating_cash_flow_positive")) for row in rows)
+    print(f"Imported {len(rows)} rows into {OUTPUT}; complete fundamentals: {complete}; incomplete: {len(rows)-complete}.")
+    print("No missing metric was estimated or fabricated.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Import downloaded fundamentals CSV.")
+    parser.add_argument("--input", required=True, help="Path to the downloaded CSV export")
+    parser.add_argument("--source", default="Free-source CSV export", help="Source label")
+    args = parser.parse_args()
+    import_file(args.input, args.source)
