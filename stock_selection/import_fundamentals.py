@@ -101,11 +101,15 @@ def import_file(input_path, source_label, cashflow_path=None):
         for row in rows:
             cashflow = cashflow_by_symbol.get(row["symbol"])
             if cashflow:
-                ocf = normalise({"symbol": row["symbol"], **cashflow}, source_label)
-                if ocf["operating_cash_flow_positive"]:
-                    row["operating_cash_flow_positive"] = ocf["operating_cash_flow_positive"]
-                elif ocf.get("operating_cash_flow"):
-                    amount = ocf["operating_cash_flow"].replace(",", "").strip()
+                flag = first(cashflow, ALIASES["operating_cash_flow_positive"]).lower()
+                amount = first(cashflow, ALIASES["operating_cash_flow"]).replace(",", "").strip()
+                if flag in {"true", "1", "positive", "yes", "y"}:
+                    row["operating_cash_flow_positive"] = "yes"
+                elif flag in {"false", "0", "negative", "no", "n"}:
+                    row["operating_cash_flow_positive"] = "no"
+                elif flag:
+                    raise ValueError(f"Unrecognised operating cash flow flag for {row['symbol']}: {flag}")
+                elif amount:
                     row["operating_cash_flow_positive"] = "yes" if float(amount) > 0 else "no"
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with OUTPUT.open("w", newline="", encoding="utf-8") as handle:
