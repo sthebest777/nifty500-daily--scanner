@@ -25,8 +25,11 @@ class TradeLevelTests(unittest.TestCase):
         self.assertIsNone(calculate_trade_levels(0, 10))
         self.assertIsNone(calculate_trade_levels("bad", 10))
 
-    def test_position_too_expensive_for_risk_budget_returns_none(self):
-        self.assertIsNone(calculate_trade_levels(10000, 9999))
+    def test_high_price_stock_is_capped_by_virtual_capital(self):
+        result = calculate_trade_levels(10000, 9999)
+        self.assertEqual(result["quantity"], 10)
+        self.assertEqual(result["position_value"], 100000)
+        self.assertLessEqual(result["position_value"], 100000)
 
 
 if __name__ == "__main__":
