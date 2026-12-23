@@ -1,1 +1,17 @@
 symbol,company_name,sector,quarter,sales_growth_yoy_pct,profit_growth_yoy_pct,roe_pct,roce_pct,debt_equity,operating_cash_flow_positive,data_source,updated_date
+RELIANCE,Reliance Industries,,Latest displayed by Screener (2026-12-23),30,41,,, ,,"Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+HDFCBANK,HDFC Bank,,Latest displayed by Screener (2026-12-23),9,6,,,,,"Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+BHARTIARTL,Bharti Airtel,,Latest displayed by Screener (2026-12-23),17,32,,18,,, "Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+ICICIBANK,ICICI Bank,,Latest displayed by Screener (2026-12-23),16,22,,,,,"Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+SBIN,State Bank of India,,Latest displayed by Screener (2026-12-23),10,7,,,,,"Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+TCS,Tata Consultancy Services,,Latest displayed by Screener (2026-12-23),11,7,,63,,, "Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+AXISBANK,Axis Bank,,Latest displayed by Screener (2026-12-23),18,39,,,,,"Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+M&M,Mahindra & Mahindra,,Latest displayed by Screener (2026-12-23),25,25,,15,,, "Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+MARUTI,Maruti Suzuki India,,Latest displayed by Screener (2026-12-23),26,-26,,19,,, "Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+TITAN,Titan Company,,Latest displayed by Screener (2026-12-23),10,114,,21,,, "Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+ADANIPORTS,Adani Ports and SEZ,,Latest displayed by Screener (2026-12-23),24,17,,14,,, "Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+HCLTECH,HCL Technologies,,Latest displayed by Screener (2026-12-23),12,21,,30,,, "Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+HAL,Hindustan Aeronautics,,Latest displayed by Screener (2026-12-23),15,16,,32,,, "Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+ITC,ITC,,Latest displayed by Screener (2026-12-23),4,-17,,39,,, "Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+ADANIPOWER,Adani Power,,Latest displayed by Screener (2026-12-23),44,134,,17,,, "Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
+ETERNAL,Eternal,,Latest displayed by Screener (2026-12-23),78,92,,2,,, "Screener Nifty 500 screen https://www.screener.in/company/CNX500/",2026-12-23
