@@ -1,0 +1,24 @@
+name: Smart Stock Selection - Fundamental Tests
+
+on:
+  push:
+    branches:
+      - stock-selection-test
+    paths:
+      - "stock_selection/**"
+      - ".github/workflows/stock-selection-tests.yml"
+
+jobs:
+  fundamental-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run fundamental scoring tests
+        run: python -m unittest discover -s stock_selection -p "test_*.py" -v
