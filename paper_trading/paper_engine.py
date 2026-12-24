@@ -13,9 +13,9 @@ import pandas as pd
 import requests
 
 try:
-    from .fundamentals_filter import load_pass_symbols
+    from .fundamentals_filter import load_pass_symbols, filter_pending_entries
 except ImportError:
-    from fundamentals_filter import load_pass_symbols
+    from fundamentals_filter import load_pass_symbols, filter_pending_entries
 
 ROOT = Path(__file__).resolve().parent
 STATE_PATH = ROOT / "state.json"
@@ -341,9 +341,7 @@ def main():
         if market_date <= prior:
             raise RuntimeError(f"Out-of-order market date {market_date}; state already processed through {prior}.")
     mark_to_market(state, bars, market_date)
-    pending_before = len(state["pending_entries"])
-    state["pending_entries"] = [p for p in state["pending_entries"] if str(p["symbol"]).upper() in pass_symbols]
-    cancelled = pending_before - len(state["pending_entries"])
+    state["pending_entries"], cancelled = filter_pending_entries(state["pending_entries"], pass_symbols)
     if cancelled:
         print(f"MCAPITAL gate cancelled {cancelled} previously queued entries that do not pass fundamentals.")
     fill_pending_entries(state, bars, market_date)
