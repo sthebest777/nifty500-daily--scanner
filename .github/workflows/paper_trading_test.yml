@@ -1,6 +1,11 @@
 name: Nifty 500 Paper Trading (Test Branch)
 
 on:
+  push:
+    branches:
+      - paper-trading-test
+    paths:
+      - "paper_trading/START_PAPER_RUN.txt"
   workflow_dispatch:
 
 permissions:
