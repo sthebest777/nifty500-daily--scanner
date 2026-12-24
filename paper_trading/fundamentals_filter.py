@@ -40,3 +40,9 @@ def apply_fundamental_gate(signals: pd.DataFrame, pass_symbols: set[str]) -> tup
     allowed = result["symbol"].astype(str).str.strip().str.upper().isin(pass_symbols)
     result = result.loc[~is_buy | allowed].copy()
     return result, buy_count, int((is_buy & allowed).sum())
+
+
+def filter_pending_entries(pending: list[dict], pass_symbols: set[str]) -> tuple[list[dict], int]:
+    """Cancel queued entries that fail the fundamental allow-list before execution."""
+    kept = [item for item in pending if str(item.get("symbol", "")).strip().upper() in pass_symbols]
+    return kept, len(pending) - len(kept)
