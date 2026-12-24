@@ -1,0 +1,45 @@
+name: Historical Swing Backtest
+on:
+  push:
+    branches: [paper-trading-test]
+    paths:
+      - 'paper_trading/START_BACKTEST.txt'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: paper-trading-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install pandas
+      - name: Download completed NSE history artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-historical-data-2019-2025
+          path: nse-data
+          run-id: 51514374629
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify input data
+        run: |
+          test -f nse-data/download_summary.json
+          cat nse-data/download_summary.json
+          test -f nse-data/benchmark/NIFTY500.csv
+          test -d nse-data/ohlcv
+      - name: Run historical paper backtest
+        run: |
+          python -m paper_trading.backtest_engine --data-dir nse-data --benchmark nse-data/benchmark/NIFTY500.csv --output-dir backtest_results
+      - name: Upload preliminary backtest results
+        if: always() && hashFiles('backtest_results/summary.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: preliminary-swing-backtest-results
+          path: backtest_results/
