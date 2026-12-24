@@ -7,6 +7,8 @@ on:
     paths:
       - "paper_trading/breakout_strategy.py"
       - "paper_trading/test_breakout_strategy.py"
+      - "paper_trading/backtest_engine.py"
+      - "paper_trading/test_backtest_engine.py"
       - ".github/workflows/swing_breakout_tests.yml"
   workflow_dispatch:
 
