@@ -185,7 +185,7 @@ def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
             risk_per_share = entry - candidate["stop"]
             positions[symbol] = {
                 "symbol": symbol, "entry_date": date, "entry": entry, "stop": candidate["stop"],
-                "target": entry + 2 * risk_per_share, "qty": qty, "entry_value": value,
+                "target": entry + strategy.TARGET_R_MULTIPLE * risk_per_share, "qty": qty, "entry_value": value,
                 "age": 0, "score": candidate["score"],
             }
         pending = []
