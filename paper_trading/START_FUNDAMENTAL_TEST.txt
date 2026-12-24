@@ -1,0 +1,1 @@
+Trigger complete paper-trading unit tests after MCAPITAL fundamentals integration.
