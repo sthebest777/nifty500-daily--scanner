@@ -1,1 +1,2 @@
 Run controlled strategy experiments on the paper-trading-test branch only.
+Retry with six-hour workflow timeout.
