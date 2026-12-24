@@ -1,5 +1,6 @@
 import sys
 import unittest
+import pandas as pd
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -27,6 +28,23 @@ class BacktestEngineTests(unittest.TestCase):
     def test_missing_ohlcv_file_is_rejected(self):
         with self.assertRaises(ValueError):
             engine.run_backtest("this_folder_should_not_exist", "missing_benchmark.csv")
+
+
+    def test_end_of_data_uses_last_bar_not_after_benchmark_end(self):
+        frame = pd.DataFrame({
+            "date": pd.to_datetime(["2025-12-30", "2026-01-05"]),
+            "close": [100.0, 150.0],
+        }).set_index("date", drop=False)
+        bar = engine._last_bar_on_or_before(frame, pd.Timestamp("2025-12-31"))
+        self.assertEqual(float(bar["close"]), 100.0)
+        self.assertEqual(pd.Timestamp(bar["date"]), pd.Timestamp("2025-12-30"))
+
+    def test_end_of_data_returns_none_when_no_prior_bar(self):
+        frame = pd.DataFrame({
+            "date": pd.to_datetime(["2026-01-05"]),
+            "close": [150.0],
+        }).set_index("date", drop=False)
+        self.assertIsNone(engine._last_bar_on_or_before(frame, pd.Timestamp("2025-12-31")))
 
 
 if __name__ == "__main__":
