@@ -1,0 +1,1 @@
+Trigger preliminary historical backtest. Data is raw and survivorship-biased; results are diagnostic only.
