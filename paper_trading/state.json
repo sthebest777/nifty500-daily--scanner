@@ -1,46 +1,64 @@
 {
-  "cash": 61199.238,
+  "cash": 43619.9635,
   "initial_capital": 100000.0,
-  "last_processed_date": "2026-12-18",
+  "last_processed_date": "2026-12-23",
   "open_positions": [
     {
       "entry_date": "2026-12-18",
       "entry_price": 132.0,
       "estimated_buy_cost": 19.93,
-      "last_close": 133.1,
+      "last_close": 129.01,
       "quantity": 151,
-      "sessions_held": 0,
+      "sessions_held": 1,
       "signal_date": "2026-12-17",
       "stop_price": 126.23,
       "symbol": "CESC",
       "target_price": 143.54
     },
     {
+      "entry_date": "2026-12-23",
+      "entry_price": 5270.0,
+      "estimated_buy_cost": 15.81,
+      "last_close": 5321.0,
+      "quantity": 3,
+      "sessions_held": 0,
+      "signal_date": "2026-12-18",
+      "stop_price": 5160.83,
+      "symbol": "ALKEM",
+      "target_price": 5488.34
+    },
+    {
+      "entry_date": "2026-12-23",
+      "entry_price": 248.0,
+      "estimated_buy_cost": 19.84,
+      "last_close": 242.79,
+      "quantity": 80,
+      "sessions_held": 0,
+      "signal_date": "2026-12-18",
+      "stop_price": 240.89,
+      "symbol": "PFOCUS",
+      "target_price": 262.22
+    }
+  ],
+  "pending_entries": [],
+  "trades": [
+    {
       "entry_date": "2026-12-18",
       "entry_price": 1883.0,
       "estimated_buy_cost": 18.83,
-      "last_close": 1873.1,
+      "estimated_costs": 36.95,
+      "exit_date": "2026-12-23",
+      "exit_price": 1812.45,
+      "exit_reason": "STOP_LOSS",
+      "gross_pnl": -705.5,
+      "last_close": 1801.0,
+      "net_pnl": -742.45,
       "quantity": 10,
-      "sessions_held": 0,
+      "sessions_held": 1,
       "signal_date": "2026-12-17",
       "stop_price": 1812.45,
       "symbol": "IPCALAB",
       "target_price": 2024.1
     }
-  ],
-  "pending_entries": [
-    {
-      "dma21": 5160.83,
-      "signal_close": 5392.5,
-      "signal_date": "2026-12-18",
-      "symbol": "ALKEM"
-    },
-    {
-      "dma21": 240.89,
-      "signal_close": 251.64,
-      "signal_date": "2026-12-18",
-      "symbol": "PFOCUS"
-    }
-  ],
-  "trades": []
+  ]
 }
