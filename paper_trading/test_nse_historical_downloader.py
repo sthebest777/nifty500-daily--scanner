@@ -27,7 +27,7 @@ class DownloaderParsingTests(unittest.TestCase):
 
     def test_urls_switch_at_udiff_cutover(self):
         self.assertIn("20240708", bhavcopy_url(date(2024, 7, 8)))
-        self.assertIn("cm08JUL2024bhav.csv.zip", bhavcopy_url(date(2024, 7, 7)))
+        self.assertIn("cm07JUL2024bhav.csv.zip", bhavcopy_url(date(2024, 7, 7)))
 
 
 if __name__ == "__main__":
