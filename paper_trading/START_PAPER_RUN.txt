@@ -1,3 +1,5 @@
 Run the paper-only Nifty 500 signal and MCAPITAL fundamentals gate once on paper-trading-test.
 
 Retry after correcting MCAPITAL CSV formatting.
+
+Run after adding pending-entry fundamental checks.
