@@ -222,9 +222,8 @@ def fill_pending_entries(state, bars, market_date):
     state["pending_entries"] = still_pending
 
 
-def queue_new_signals(state, signals, market_date):
+def queue_new_signals(state, signals, market_date, pass_symbols):
     buys = signals[signals["signal"].astype(str).str.upper().eq("BUY")]
-    pass_symbols = load_pass_symbols(ROOT / "fundamental_pass_candidates_2026-12-23.csv", market_date)
     before = len(buys)
     buys = buys[buys["symbol"].astype(str).str.upper().isin(pass_symbols)]
     print(f"MCAPITAL fundamental gate: {len(buys)}/{before} technical BUY signals passed; snapshot 2026-12-23.")
@@ -328,6 +327,7 @@ def main():
         raise RuntimeError("No valid market date found in daily_signals.csv.")
     market_date = market_date.date()
     state = load_state()
+    pass_symbols = load_pass_symbols(ROOT / "fundamental_pass_candidates_2026-12-23.csv", market_date)
 
     if state.get("last_processed_date") == market_date.isoformat():
         print(f"Paper trading already processed {market_date}; skipping duplicate state update.")
@@ -341,8 +341,13 @@ def main():
         if market_date <= prior:
             raise RuntimeError(f"Out-of-order market date {market_date}; state already processed through {prior}.")
     mark_to_market(state, bars, market_date)
+    pending_before = len(state["pending_entries"])
+    state["pending_entries"] = [p for p in state["pending_entries"] if str(p["symbol"]).upper() in pass_symbols]
+    cancelled = pending_before - len(state["pending_entries"])
+    if cancelled:
+        print(f"MCAPITAL gate cancelled {cancelled} previously queued entries that do not pass fundamentals.")
     fill_pending_entries(state, bars, market_date)
-    queue_new_signals(state, signals, market_date)
+    queue_new_signals(state, signals, market_date, pass_symbols)
     state["last_processed_date"] = market_date.isoformat()
     save_state(state)
     write_outputs(state, market_date, bars)
