@@ -5,10 +5,7 @@ on:
     branches:
       - paper-trading-test
     paths:
-      - "paper_trading/breakout_strategy.py"
-      - "paper_trading/test_breakout_strategy.py"
-      - "paper_trading/backtest_engine.py"
-      - "paper_trading/test_backtest_engine.py"
+      - "paper_trading/**"
       - ".github/workflows/swing_breakout_tests.yml"
   workflow_dispatch:
 
@@ -28,6 +25,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install dependencies
-        run: pip install pandas
-      - name: Run isolated breakout tests
-        run: python -m unittest discover -s paper_trading -p "test_breakout_strategy.py" -v
+        run: pip install pandas requests
+      - name: Run all paper-trading unit tests
+        run: python -m unittest discover -s paper_trading -p "test_*.py" -v
