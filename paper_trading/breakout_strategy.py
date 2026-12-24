@@ -14,6 +14,10 @@ MAX_STOP_DISTANCE = 0.07
 MAX_ENTRY_GAP = 0.03
 MIN_AVG_TRADED_VALUE = 50_000_000.0  # ₹5 crore
 ESTIMATED_COST_RATE = 0.001  # 0.10% per side estimate; not broker-specific.
+MIN_VOLUME_RATIO = 1.5
+RSI_MIN = 55
+RSI_MAX = 70
+TARGET_R_MULTIPLE = 2.0
 
 
 def _rsi(close: pd.Series, period: int = 14) -> pd.Series:
@@ -95,8 +99,8 @@ def evaluate_latest(history: pd.DataFrame, benchmark: pd.DataFrame | pd.Series,
 
     breakout = bool(pd.notna(row["prior_high20"]) and row["close"] > row["prior_high20"])
     trend = bool(row["close"] > row["sma50"] > row["sma200"] and row["sma10"] > row["sma21"])
-    volume_ok = bool(pd.notna(row["volume_ratio"]) and row["volume_ratio"] >= 1.5)
-    rsi_ok = bool(55 <= row["rsi14"] <= 70)
+    volume_ok = bool(pd.notna(row["volume_ratio"]) and row["volume_ratio"] >= MIN_VOLUME_RATIO)
+    rsi_ok = bool(RSI_MIN <= row["rsi14"] <= RSI_MAX)
     relative_strength_ok = relative_strength20 > 0
     liquidity_ok = bool(pd.notna(row["avg_traded_value20"]) and row["avg_traded_value20"] >= MIN_AVG_TRADED_VALUE)
     market_blocked = idx_close < idx_sma200
