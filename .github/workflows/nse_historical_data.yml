@@ -1,0 +1,54 @@
+name: NSE Historical Data Download
+
+on:
+  push:
+    branches:
+      - paper-trading-test
+    paths:
+      - "paper_trading/nse_historical_downloader.py"
+      - "paper_trading/test_nse_historical_downloader.py"
+      - ".github/workflows/nse_historical_data.yml"
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: "Start date (YYYY-MM-DD)"
+        required: true
+        default: "2019-01-01"
+        type: string
+      end_date:
+        description: "End date (YYYY-MM-DD)"
+        required: true
+        default: "2025-12-31"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check out isolated test branch
+        uses: actions/checkout@v4
+        with:
+          ref: paper-trading-test
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install pandas requests
+      - name: Test NSE file parsers
+        run: python -m unittest discover -s paper_trading -p "test_nse_historical_downloader.py" -v
+      - name: Download NSE daily history
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python paper_trading/nse_historical_downloader.py --start "${{ inputs.start_date }}" --end "${{ inputs.end_date }}" --output data
+      - name: Upload historical data artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nse-historical-data-${{ inputs.start_date }}-to-${{ inputs.end_date }}
+          path: data/
+          retention-days: 30
