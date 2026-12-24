@@ -79,6 +79,14 @@ def _close_position(position: dict, date, price: float, reason: str, cash: float
     return cash, trade
 
 
+def _last_bar_on_or_before(frame: pd.DataFrame, end_date) -> pd.Series | None:
+    """Return the last available symbol bar on/before the benchmark end date."""
+    eligible = frame.loc[frame.index <= pd.Timestamp(end_date)]
+    if eligible.empty:
+        return None
+    return eligible.iloc[-1]
+
+
 def calculate_metrics(trades: list[dict], equity_curve: list[dict], initial_capital: float) -> dict:
     pnls = [float(t["pnl"]) for t in trades]
     wins = [p for p in pnls if p > 0]
@@ -220,12 +228,21 @@ def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
             "equity": round(cash + market_value, 2),
         })
 
-    # Close any remaining positions at their last available close.
+    # Close at the last symbol bar on or before the benchmark end date.
+    # Never use a stock bar dated after the benchmark's final session.
+    benchmark_end = dates[-1]
     for symbol, pos in list(positions.items()):
         frame = stocks[symbol]
-        last_date = frame.index[-1]
-        last_close = float(frame.iloc[-1]["close"])
-        cash, trade = _close_position(pos, last_date, last_close, "end_of_data", cash)
+        last_bar = _last_bar_on_or_before(frame, benchmark_end)
+        if last_bar is None:
+            # No valid post-entry quote exists inside the test window; retain
+            # entry value rather than importing a future price into the test.
+            exit_date = pos["entry_date"]
+            last_close = float(pos["entry"])
+        else:
+            exit_date = last_bar["date"]
+            last_close = float(last_bar["close"])
+        cash, trade = _close_position(pos, exit_date, last_close, "end_of_data", cash)
         trades.append(trade)
         del positions[symbol]
     if equity_curve:
