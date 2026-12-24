@@ -12,6 +12,11 @@ from pathlib import Path
 import pandas as pd
 import requests
 
+try:
+    from .fundamentals_filter import load_pass_symbols
+except ImportError:
+    from fundamentals_filter import load_pass_symbols
+
 ROOT = Path(__file__).resolve().parent
 STATE_PATH = ROOT / "state.json"
 SIGNALS_PATH = Path("daily_signals.csv")
@@ -185,6 +190,13 @@ def fill_pending_entries(state, bars, market_date):
         if entry <= stop or stop <= 0:
             print(f"SKIP {symbol}: next-session open ₹{entry:.2f} is not above 21-DMA stop ₹{stop:.2f}.")
             continue
+        signal_close = float(signal.get("signal_close", 0))
+        if signal_close <= 0 or (entry / signal_close) - 1 > 0.03:
+            print(f"SKIP {symbol}: next-session opening gap exceeds 3%; no chasing.")
+            continue
+        if (entry - stop) / entry > 0.07:
+            print(f"SKIP {symbol}: entry-to-stop distance exceeds 7%.")
+            continue
         risk_budget = state["initial_capital"] * RISK_FRACTION
         capital_cap = state["initial_capital"] * MAX_CAPITAL_PER_POSITION
         qty = calculate_quantity(float(state["cash"]), entry, stop, risk_budget, capital_cap)
@@ -212,6 +224,10 @@ def fill_pending_entries(state, bars, market_date):
 
 def queue_new_signals(state, signals, market_date):
     buys = signals[signals["signal"].astype(str).str.upper().eq("BUY")]
+    pass_symbols = load_pass_symbols(ROOT / "fundamental_pass_candidates_2026-12-23.csv", market_date)
+    before = len(buys)
+    buys = buys[buys["symbol"].astype(str).str.upper().isin(pass_symbols)]
+    print(f"MCAPITAL fundamental gate: {len(buys)}/{before} technical BUY signals passed; snapshot 2026-12-23.")
     existing = {(p["symbol"], p["signal_date"]) for p in state["pending_entries"]}
     existing |= {(p["symbol"], p["signal_date"]) for p in state["open_positions"]}
     for trade in state["trades"]:
