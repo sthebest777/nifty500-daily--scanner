@@ -8,6 +8,7 @@ on:
       - "paper_trading/nse_historical_downloader.py"
       - "paper_trading/test_nse_historical_downloader.py"
       - ".github/workflows/nse_historical_data.yml"
+      - "paper_trading/START_HISTORICAL_DOWNLOAD.txt"
   workflow_dispatch:
     inputs:
       start_date:
@@ -42,18 +43,29 @@ jobs:
       - name: Test NSE file parsers
         run: python -m unittest discover -s paper_trading -p "test_nse_historical_downloader.py" -v
       - name: Smoke-test NSE download
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[run-nse-history]')
         run: |
           python paper_trading/nse_historical_downloader.py --start "2025-12-01" --end "2025-12-05" --output smoke_data
-      - name: Download NSE daily history
+      - name: Download NSE daily history (manual workflow dispatch)
         if: github.event_name == 'workflow_dispatch'
         run: |
           python paper_trading/nse_historical_downloader.py --start "${{ inputs.start_date }}" --end "${{ inputs.end_date }}" --output data
-      - name: Upload historical data artifact
+      - name: Download NSE daily history (test-branch trigger)
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[run-nse-history]')
+        run: |
+          python paper_trading/nse_historical_downloader.py --start "2019-01-01" --end "2025-12-31" --output data
+      - name: Upload historical data artifact (manual workflow dispatch)
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: nse-historical-data-${{ inputs.start_date }}-to-${{ inputs.end_date }}
+          path: data/
+          retention-days: 30
+      - name: Upload historical data artifact (test-branch trigger)
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[run-nse-history]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: nse-historical-data-2019-2025
           path: data/
           retention-days: 30
       - name: Upload smoke-test data artifact
