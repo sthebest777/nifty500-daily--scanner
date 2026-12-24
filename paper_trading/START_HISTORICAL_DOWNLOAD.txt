@@ -1,0 +1,1 @@
+Trigger the isolated NSE historical data download for 2019-01-01 through 2025-12-31. This file is only a workflow trigger.
