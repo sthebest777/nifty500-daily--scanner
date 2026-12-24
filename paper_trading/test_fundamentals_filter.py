@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fundamentals_filter import load_pass_symbols, apply_fundamental_gate
+from fundamentals_filter import load_pass_symbols, apply_fundamental_gate, filter_pending_entries
 
 
 class FundamentalsFilterTests(unittest.TestCase):
@@ -48,6 +48,12 @@ class FundamentalsFilterTests(unittest.TestCase):
         path = Path(__file__).resolve().parent / "fundamental_pass_candidates_2026-12-23.csv"
         symbols = load_pass_symbols(path, "2026-12-24")
         self.assertEqual(len(symbols), 82)
+
+    def test_pending_entries_that_fail_fundamentals_are_cancelled(self):
+        pending = [{"symbol": "ABC"}, {"symbol": "XYZ"}]
+        kept, cancelled = filter_pending_entries(pending, {"ABC"})
+        self.assertEqual(kept, [{"symbol": "ABC"}])
+        self.assertEqual(cancelled, 1)
 
 
 if __name__ == "__main__":
