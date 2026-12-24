@@ -41,6 +41,10 @@ jobs:
         run: pip install pandas requests
       - name: Test NSE file parsers
         run: python -m unittest discover -s paper_trading -p "test_nse_historical_downloader.py" -v
+      - name: Smoke-test NSE download
+        if: github.event_name == 'push'
+        run: |
+          python paper_trading/nse_historical_downloader.py --start "2025-12-01" --end "2025-12-05" --output smoke_data
       - name: Download NSE daily history
         if: github.event_name == 'workflow_dispatch'
         run: |
@@ -52,3 +56,10 @@ jobs:
           name: nse-historical-data-${{ inputs.start_date }}-to-${{ inputs.end_date }}
           path: data/
           retention-days: 30
+      - name: Upload smoke-test data artifact
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nse-historical-data-smoke-test
+          path: smoke_data/
+          retention-days: 7
