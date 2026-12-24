@@ -1,0 +1,38 @@
+name: Swing Strategy Parameter Experiments
+on:
+  push:
+    branches: [paper-trading-test]
+    paths:
+      - 'paper_trading/START_STRATEGY_EXPERIMENTS.txt'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  experiments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: paper-trading-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install pandas
+      - name: Download historical NSE dataset
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-historical-data-2019-2025
+          path: nse-data
+          run-id: 51514374629
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run predeclared development and validation experiments
+        run: python -m paper_trading.strategy_experiments --data-dir nse-data --output-dir strategy_experiment_results
+      - name: Upload comparison report
+        if: always() && hashFiles('strategy_experiment_results/strategy_comparison.csv') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: swing-strategy-parameter-comparison
+          path: strategy_experiment_results/
