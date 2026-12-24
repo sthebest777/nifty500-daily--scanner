@@ -115,10 +115,8 @@ def parse_index_file(payload: bytes, session_date: str) -> dict | None:
 def bhavcopy_url(day: date) -> str:
     if day >= date(2024, 7, 8):
         return f"{BASE}/content/cm/BhavCopy_NSE_CM_0_0_0_{day:%Y%m%d}_F_0000.csv.zip"
-    return f"{BASE}/content/historical/EQUITIES/{day:%Y}/{day:%b}".upper().replace(
-        "HTTPS://NSEARCHIVES.NSEINDIA.COM", BASE
-    ) + f"/cm{day:%d%b%Y}bhav.csv.zip"
-
+    month = day.strftime("%b").upper()
+    return f"{BASE}/content/historical/EQUITIES/{day:%Y}/{month}/cm{day:%d}{month}{day:%Y}bhav.csv.zip"
 
 def index_url(day: date) -> str:
     return f"{BASE}/content/indices/ind_close_all_{day:%d%m%Y}.csv"
