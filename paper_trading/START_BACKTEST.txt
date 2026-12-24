@@ -1,1 +1,3 @@
 Trigger preliminary historical backtest. Data is raw and survivorship-biased; results are diagnostic only.
+
+Re-run after end-of-window valuation fix on 2026-12-24.
