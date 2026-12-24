@@ -44,6 +44,11 @@ class FundamentalsFilterTests(unittest.TestCase):
         self.assertEqual(passed, 1)
         self.assertEqual(list(result["symbol"]), ["ABC", "PQR"])
 
+    def test_committed_mcapital_snapshot_contains_all_82_pass_symbols(self):
+        path = Path(__file__).resolve().parent / "fundamental_pass_candidates_2026-12-23.csv"
+        symbols = load_pass_symbols(path, "2026-12-24")
+        self.assertEqual(len(symbols), 82)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
