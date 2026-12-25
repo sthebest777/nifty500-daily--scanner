@@ -41,6 +41,8 @@ jobs:
           PY
       - name: Unit tests
         run: python -m unittest discover -s paper_trading -p 'test_smart_momentum*.py' -v
+      - name: Diagnose exact engine before full experiment
+        run: python -m paper_trading.diagnose_smart_momentum
       - name: Run development and validation experiments
         run: python -m paper_trading.smart_momentum_backtest --data-dir nse-data --benchmark nse-data/benchmark/NIFTY500.csv --output smart_momentum_results
       - name: Compare strict market regime filter
