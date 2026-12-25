@@ -35,7 +35,6 @@ def main():
     benchmark=pd.read_csv(root/"benchmark/NIFTY500.csv")
     benchmark["date"]=pd.to_datetime(benchmark["date"]).dt.normalize()
     rows=[]
-    original_eval=strategy.evaluate_latest
     original=(strategy.MIN_VOLUME_RATIO,strategy.RSI_MIN,strategy.RSI_MAX,strategy.TARGET_R_MULTIPLE)
     try:
         with tempfile.TemporaryDirectory() as td:
@@ -45,28 +44,17 @@ def main():
                 end=pd.Timestamp(window["end"])
                 bench=benchmark.loc[benchmark["date"]<=end].copy()
                 bench.to_csv(bench_path,index=False)
-                def warmed_eval(history, benchmark_history, fundamentals, _start=start):
-                    signal_date=pd.Timestamp(history.iloc[-1]["date"])
-                    if signal_date < _start:
-                        return {"signal":"NO_ACTION"}
-                    return original_eval(history,benchmark_history,fundamentals)
-                strategy.evaluate_latest=warmed_eval
                 for v in VARIANTS:
                     strategy.MIN_VOLUME_RATIO=v["volume"]
                     strategy.RSI_MIN=v["rsi_min"]
                     strategy.RSI_MAX=v["rsi_max"]
                     strategy.TARGET_R_MULTIPLE=v["target_r"]
-                    result=engine.run_backtest(root,bench_path,output_dir=None)
+                    result=engine.run_backtest(root,bench_path,output_dir=None,start_date=window["start"],end_date=window["end"])
                     trades=pd.DataFrame(result["trades"])
-                    if not trades.empty:
-                        trades=trades[pd.to_datetime(trades["entry_date"])>=start]
-                        trades=trades[pd.to_datetime(trades["entry_date"])<=end]
-                    # The engine is prevented from opening positions before start; this is a fresh-window result.
-                    summary=engine.calculate_metrics(trades.to_dict("records"),result["equity_curve"],strategy.CAPITAL)
+                    summary=result["summary"]
                     rows.append({"window":window["name"],**v,**summary})
                     print(json.dumps(rows[-1],default=str))
     finally:
-        strategy.evaluate_latest=original_eval
         strategy.MIN_VOLUME_RATIO,strategy.RSI_MIN,strategy.RSI_MAX,strategy.TARGET_R_MULTIPLE=original
     out=Path(a.output_dir); out.mkdir(parents=True,exist_ok=True)
     pd.DataFrame(rows).to_csv(out/"strategy_comparison.csv",index=False)
