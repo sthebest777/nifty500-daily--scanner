@@ -118,12 +118,17 @@ def calculate_metrics(trades: list[dict], equity_curve: list[dict], initial_capi
 def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
                  fundamentals_csv: str | Path | None = None,
                  initial_capital: float = strategy.CAPITAL,
-                 output_dir: str | Path | None = None) -> dict:
+                 output_dir: str | Path | None = None,
+                 start_date: str | None = None, end_date: str | None = None) -> dict:
     root = Path(data_dir)
     files = sorted((root / "ohlcv").glob("*.csv"))
     if not files:
         raise ValueError(f"No symbol CSV files found in {root / 'ohlcv'}")
     benchmark = _load_ohlcv(Path(benchmark_csv))
+    if end_date:
+        benchmark = benchmark[benchmark["date"] <= pd.Timestamp(end_date)].reset_index(drop=True)
+    if benchmark.empty:
+        raise ValueError("No benchmark rows in requested backtest window.")
     fundamentals = None
     if fundamentals_csv:
         fundamentals = pd.read_csv(fundamentals_csv)
@@ -131,8 +136,14 @@ def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
             raise ValueError("Fundamentals CSV requires symbol and report_date columns.")
         fundamentals["report_date"] = pd.to_datetime(fundamentals["report_date"]).dt.normalize()
 
-    stocks = {p.stem.upper(): _load_ohlcv(p).set_index("date", drop=False) for p in files}
-    dates = benchmark["date"].tolist()
+    stocks = {p.stem.upper(): strategy.add_indicators(_load_ohlcv(p)).set_index("date", drop=False) for p in files}
+    # Precompute benchmark moving averages/returns once, rather than once per stock/date.
+    benchmark = benchmark.copy()
+    benchmark["sma50"] = benchmark["close"].rolling(50).mean()
+    benchmark["sma200"] = benchmark["close"].rolling(200).mean()
+    benchmark["return20"] = benchmark["close"] / benchmark["close"].shift(20) - 1
+    benchmark_by_date = benchmark.set_index("date")
+    dates = [d for d in benchmark["date"].tolist() if start_date is None or d >= pd.Timestamp(start_date)]
     cash = float(initial_capital)
     positions: dict[str, dict] = {}
     pending: list[dict] = []
@@ -191,18 +202,21 @@ def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
         pending = []
 
         # 3) Generate signals only from bars completed today; entries are next session.
-        if day_index < 199:
+        bench_row = benchmark_by_date.loc[date]
+        if pd.isna(bench_row["sma200"]) or pd.isna(bench_row["return20"]):
             continue
-        benchmark_history = benchmark.loc[benchmark["date"] <= date, ["date", "close"]]
+        benchmark_metrics = (float(bench_row["close"]), float(bench_row["sma50"]), float(bench_row["sma200"]), float(bench_row["return20"]))
         for symbol, frame in stocks.items():
             if symbol in positions:
                 continue
-            history = frame.loc[frame.index <= date].reset_index(drop=True)
-            if len(history) < 200 or date not in frame.index:
+            if date not in frame.index:
+                continue
+            row_index = frame.index.get_loc(date)
+            if not isinstance(row_index, int) or row_index < 200:
                 continue
             try:
-                result = strategy.evaluate_latest(
-                    history, benchmark_history,
+                result = strategy.evaluate_precomputed(
+                    frame.iloc[row_index], float(frame.iloc[row_index - 20]["close"]), benchmark_metrics,
                     _latest_fundamentals(fundamentals, symbol, date),
                 )
             except (ValueError, ZeroDivisionError):
