@@ -1,0 +1,51 @@
+name: Smart Momentum Research Backtest
+on:
+  push:
+    branches: [paper-trading-test]
+    paths:
+      - 'paper_trading/START_SMART_MOMENTUM.txt'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: paper-trading-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install pandas numpy
+      - name: Download existing NSE history artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-historical-data-2019-2025
+          path: nse-data
+          run-id: 51514374629
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify dataset
+        run: |
+          test -f nse-data/benchmark/NIFTY500.csv
+          test -d nse-data/ohlcv
+          python - <<'PY'
+          import glob, pandas as pd
+          files=glob.glob('nse-data/ohlcv/*.csv')
+          print('symbols:',len(files))
+          print('benchmark rows:',len(pd.read_csv('nse-data/benchmark/NIFTY500.csv')))
+          assert len(files)>400
+          PY
+      - name: Unit tests
+        run: python -m unittest discover -s paper_trading -p 'test_smart_momentum*.py' -v
+      - name: Run development and validation experiments
+        run: python -m paper_trading.smart_momentum_backtest --data-dir nse-data --benchmark nse-data/benchmark/NIFTY500.csv --output smart_momentum_results
+      - name: Upload research results
+        if: always() && hashFiles('smart_momentum_results/comparison.csv') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-momentum-research-results
+          path: smart_momentum_results/
