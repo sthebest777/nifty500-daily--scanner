@@ -211,8 +211,8 @@ def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
                 continue
             if date not in frame.index:
                 continue
-            row_index = frame.index.get_loc(date)
-            if not isinstance(row_index, int) or row_index < 200:
+            row_index = frame.index.get_indexer([date])[0]
+            if row_index < 200:
                 continue
             try:
                 result = strategy.evaluate_precomputed(
