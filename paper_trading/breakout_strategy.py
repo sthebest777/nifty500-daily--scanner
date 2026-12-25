@@ -83,6 +83,56 @@ def fundamental_score(fundamentals: dict | None) -> tuple[int, bool]:
     return round(15 * sum(checks) / len(checks)), True
 
 
+def evaluate_precomputed(row: pd.Series, prior_close20: float, benchmark_metrics: tuple[float, float, float, float], fundamentals: dict | None = None) -> dict:
+    """Evaluate one precomputed indicator row; no historical rolling work is repeated."""
+    idx_close, idx_sma50, idx_sma200, index_return20 = benchmark_metrics
+    stock_return20 = float(row["close"] / prior_close20 - 1)
+    relative_strength20 = stock_return20 - index_return20
+    stop = float(row["sma21"]) if pd.notna(row["sma21"]) else 0.0
+    stop_distance = (float(row["close"]) - stop) / float(row["close"]) if stop > 0 else float("inf")
+    fundamental_points, fundamentals_available = fundamental_score(fundamentals)
+    breakout = bool(pd.notna(row["prior_high20"]) and row["close"] > row["prior_high20"])
+    trend = bool(row["close"] > row["sma50"] > row["sma200"] and row["sma10"] > row["sma21"])
+    volume_ok = bool(pd.notna(row["volume_ratio"]) and row["volume_ratio"] >= MIN_VOLUME_RATIO)
+    rsi_ok = bool(RSI_MIN <= row["rsi14"] <= RSI_MAX)
+    relative_strength_ok = relative_strength20 > 0
+    liquidity_ok = bool(pd.notna(row["avg_traded_value20"]) and row["avg_traded_value20"] >= MIN_AVG_TRADED_VALUE)
+    market_blocked = idx_close < idx_sma200
+    market_caution = idx_close < idx_sma50
+    stop_ok = 0 < stop_distance <= MAX_STOP_DISTANCE
+    momentum_points = 25 if relative_strength_ok else 0
+    breakout_points = 25 if breakout else 0
+    trend_points = 20 if trend else 0
+    volume_points = 10 if volume_ok else 0
+    risk_liquidity_points = 5 if liquidity_ok and stop_ok else 0
+    score = momentum_points + breakout_points + trend_points + fundamental_points + volume_points + risk_liquidity_points
+    if market_caution and not market_blocked:
+        score = max(0, score - 10)
+    eligible = all([breakout, trend, volume_ok, rsi_ok, relative_strength_ok, liquidity_ok, stop_ok]) and not market_blocked
+    classification = "BUY_CANDIDATE" if eligible and score >= 70 else ("WATCHLIST" if score >= 60 else "NO_ACTION")
+    reasons = []
+    for passed, label in [
+        (breakout, "20-session closing breakout"),
+        (trend, "uptrend confirmed: close > 50 DMA > 200 DMA and 10 DMA > 21 DMA"),
+        (volume_ok, f"volume >= {MIN_VOLUME_RATIO:g}x previous 20-session average"),
+        (rsi_ok, f"RSI between {RSI_MIN} and {RSI_MAX}"),
+        (relative_strength_ok, "20-session relative strength versus Nifty 500 is positive"),
+        (liquidity_ok, "average traded value >= ₹5 crore"),
+        (stop_ok, "21 DMA stop is within 7% of signal close"),
+    ]:
+        if passed: reasons.append(label)
+    if market_blocked: reasons.append("market filter blocked: Nifty 500 below its 200 DMA")
+    if market_caution: reasons.append("caution: Nifty 500 below its 50 DMA; score reduced")
+    if not fundamentals_available: reasons.append("fundamental data unavailable; fundamental score is zero")
+    return {"date": pd.Timestamp(row["date"]).date().isoformat(), "signal": classification,
+        "score": int(score), "fundamental_score": fundamental_points, "fundamentals_available": fundamentals_available,
+        "close": round(float(row["close"]),2), "prior_high20": round(float(row["prior_high20"]),2) if pd.notna(row["prior_high20"]) else None,
+        "volume_ratio": round(float(row["volume_ratio"]),2) if pd.notna(row["volume_ratio"]) else None,
+        "rsi14": round(float(row["rsi14"]),2), "relative_strength20": round(relative_strength20,4),
+        "stop_price": round(stop,2), "stop_distance_pct": round(stop_distance*100,2),
+        "market_caution": market_caution, "market_blocked": market_blocked, "reasons": reasons}
+
+
 def evaluate_latest(history: pd.DataFrame, benchmark: pd.DataFrame | pd.Series,
                     fundamentals: dict | None = None) -> dict:
     """Evaluate the latest completed daily bar and return a ranked candidate record."""
