@@ -1,1 +1,3 @@
 Run the isolated Smart Momentum research workflow using the archived 2019-2025 NSE dataset. Research only; no broker orders.
+
+Trigger refresh: 2026-12-25T02:59:23.742Z
