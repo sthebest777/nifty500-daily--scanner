@@ -1,0 +1,32 @@
+name: Smart Momentum Diagnostic
+on:
+  push:
+    branches: [paper-trading-test]
+    paths:
+      - 'paper_trading/START_DIAGNOSTIC.txt'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: paper-trading-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install pandas numpy
+      - name: Download historical data
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-historical-data-2019-2025
+          path: nse-data
+          run-id: 51514374629
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run exact-engine diagnostic
+        run: python -m paper_trading.diagnose_smart_momentum
