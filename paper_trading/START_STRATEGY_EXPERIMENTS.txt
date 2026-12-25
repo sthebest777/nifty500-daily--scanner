@@ -1,2 +1,4 @@
 Run controlled strategy experiments on the paper-trading-test branch only.
 Retry with six-hour workflow timeout.
+
+Optimised precomputed-indicator backtest and isolated development/validation windows. Run 7 variants in each window.
