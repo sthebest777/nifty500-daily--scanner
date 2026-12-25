@@ -1,3 +1,5 @@
 Run smart momentum baseline and strict Nifty 500 trend-regime comparison. Research only.
 Also run fixed-strategy transaction-cost sensitivity: 0.10%, 0.15%, 0.25%, and 0.35% per side across development and validation periods.
 Cost stress-test script dependency cleanup; rerun against latest branch head.
+
+Re-run after benchmark-relative-strength session-alignment fix and regression test.
