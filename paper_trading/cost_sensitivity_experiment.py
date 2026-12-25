@@ -59,10 +59,12 @@ def run_stress(data_dir: str, benchmark_path: str, output: str) -> pd.DataFrame:
         "# Transaction-cost sensitivity\n\n"
         "Fixed setup: combined breakout/pullback, top 30% momentum, 2.5R target. "
         "Only the estimated one-way transaction cost changes.\n\n"
+        + "\\n```text\\n"
         + frame[[
             "period", "cost_per_side_pct", "final_equity", "net_profit",
             "trades", "win_rate_pct", "profit_factor", "max_drawdown_pct",
-        ]].to_markdown(index=False)
+        ]].to_string(index=False)
+        + "\\n```\\n"
         + "\n\nCosts are illustrative all-in proxies, not broker-specific charges. "
         "Historical constituent and corporate-action biases remain.\n",
         encoding="utf-8",
