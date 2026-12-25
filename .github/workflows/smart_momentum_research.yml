@@ -43,9 +43,13 @@ jobs:
         run: python -m unittest discover -s paper_trading -p 'test_smart_momentum*.py' -v
       - name: Run development and validation experiments
         run: python -m paper_trading.smart_momentum_backtest --data-dir nse-data --benchmark nse-data/benchmark/NIFTY500.csv --output smart_momentum_results
+      - name: Compare strict market regime filter
+        run: python -m paper_trading.regime_filter_experiment --data-dir nse-data --benchmark nse-data/benchmark/NIFTY500.csv --output regime_filter_results
       - name: Upload research results
-        if: always() && hashFiles('smart_momentum_results/comparison.csv') != ''
+        if: always() && (hashFiles('smart_momentum_results/comparison.csv') != '' || hashFiles('regime_filter_results/regime_comparison.csv') != '')
         uses: actions/upload-artifact@v4
         with:
           name: smart-momentum-research-results
-          path: smart_momentum_results/
+          path: |
+            smart_momentum_results/
+            regime_filter_results/
