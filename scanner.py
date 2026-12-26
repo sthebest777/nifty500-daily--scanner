@@ -109,6 +109,23 @@ def collect_history(days_back=45):
     return history, successful_days
 
 
+def price_data_quality_reason(latest_close, previous_close, dma21):
+    """Return a review reason for likely corporate-action or price-history discontinuities.
+
+    This is a conservative quarantine, not an automatic price adjustment.
+    """
+    values = [latest_close, previous_close, dma21]
+    if any(pd.isna(v) or float(v) <= 0 for v in values):
+        return "Non-positive or invalid close/average detected."
+    day_ratio = float(latest_close) / float(previous_close)
+    trend_ratio = float(latest_close) / float(dma21)
+    if day_ratio < 0.65 or day_ratio > 1.35:
+        return f"One-session price discontinuity ({day_ratio:.2f}x previous close); verify split/bonus or source data."
+    if trend_ratio < 0.67 or trend_ratio > 1.50:
+        return f"Latest close is {trend_ratio:.2f}x the 21 DMA; possible corporate-action adjustment or bad historical price."
+    return None
+
+
 def build_signals(constituents, history):
     market_dates = sorted(history["date"].drop_duplicates().tolist())
     if len(market_dates) < 22:
@@ -152,6 +169,20 @@ def build_signals(constituents, history):
         above_both = latest["close"] > latest["sma10"] and latest["close"] > latest["sma21"]
         below_both = latest["close"] < latest["sma10"] and latest["close"] < latest["sma21"]
         volume_ratio = latest["volume"] / latest["avgvol20"] if latest["avgvol20"] else 0
+        quality_reason = price_data_quality_reason(latest["close"], previous["close"], latest["sma21"])
+        if quality_reason:
+            rows.append({
+                "signal": "DATA QUALITY REVIEW", "symbol": symbol, "company": company,
+                "date": latest["date"].date().isoformat(),
+                "close": round(float(latest["close"]), 2),
+                "dma10": round(float(latest["sma10"]), 2),
+                "dma21": round(float(latest["sma21"]), 2),
+                "volume": int(latest["volume"]),
+                "avg_volume20": round(float(latest["avgvol20"]), 0),
+                "volume_ratio": round(float(volume_ratio), 2),
+                "reason": quality_reason,
+            })
+            continue
         if crossed_up and above_both and volume_ratio >= 1.2:
             signal = "BUY"
             reason = "10 DMA crossed above 21 DMA; close above both averages; volume is at least 1.2x its 20-session average."
@@ -198,7 +229,7 @@ def main():
     buy_signals = signals[signals["signal"].eq("BUY")].copy()
     buy_signals.to_csv("buy_signals.csv", index=False)
     print(f"BUY signals found: {len(buy_signals)}")
-    order = {"BUY": 0, "SELL REVIEW": 1, "HOLD": 2, "NO ACTION": 3, "INSUFFICIENT DATA": 4}
+    order = {"BUY": 0, "SELL REVIEW": 1, "DATA QUALITY REVIEW": 2, "HOLD": 3, "NO ACTION": 4, "INSUFFICIENT DATA": 5}
     signals["_order"] = signals["signal"].map(order)
     signals = signals.sort_values(["_order", "symbol"])
     lines = [
@@ -214,9 +245,9 @@ def main():
         "## Signal counts",
         "",
     ]
-    for label in ["BUY", "SELL REVIEW", "HOLD", "NO ACTION", "INSUFFICIENT DATA"]:
+    for label in ["BUY", "SELL REVIEW", "DATA QUALITY REVIEW", "HOLD", "NO ACTION", "INSUFFICIENT DATA"]:
         lines.append(f"- **{label}:** {int((signals['signal'] == label).sum())}")
-    for label in ["BUY", "SELL REVIEW", "HOLD"]:
+    for label in ["BUY", "SELL REVIEW", "DATA QUALITY REVIEW", "HOLD"]:
         lines += ["", f"## {label}", ""]
         subset = signals[signals["signal"] == label]
         if subset.empty:
