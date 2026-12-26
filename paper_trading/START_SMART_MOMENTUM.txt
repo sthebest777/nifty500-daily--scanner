@@ -1,1 +1,3 @@
 Rerun after exact-engine diagnostic added; inspect signal-to-entry funnel before full research. Research only.
+
+Regression fix: restore relative-strength feature and rerun full historical research.
