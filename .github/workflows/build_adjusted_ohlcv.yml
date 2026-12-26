@@ -45,10 +45,16 @@ jobs:
         run: |
           mkdir -p adjusted_ohlcv
           python paper_trading/build_adjusted_ohlcv.py --input raw_data/ohlcv --actions action_data/corporate_actions.json --output adjusted_ohlcv --events adjustment_event_diagnostics.csv
+      - name: Audit adjusted historical OHLCV
+        run: |
+          mkdir -p adjusted_audit_input/ohlcv
+          cp adjusted_ohlcv/*.csv adjusted_audit_input/ohlcv/
+          python paper_trading/data_quality_audit.py --data-dir adjusted_audit_input --output adjusted_data_quality_audit
       - uses: actions/upload-artifact@v4
         with:
           name: nse-split-bonus-adjusted-ohlcv
           path: |
             adjusted_ohlcv/
             adjustment_event_diagnostics.csv
+            adjusted_data_quality_audit/
           retention-days: 30
