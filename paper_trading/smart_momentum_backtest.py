@@ -46,7 +46,9 @@ def features(raw, bench):
     d["ret63"]=c.shift(5)/c.shift(68)-1
     d["ret126"]=c.shift(5)/c.shift(131)-1
     d["volatility20"]=c.pct_change().rolling(20).std()*np.sqrt(20)
-    # Benchmark relative strength must use 63 benchmark sessions, not 63 stock rows.\n    bench_ret63=bench.pct_change(63)\n    d["rs63"]=d.ret63-bench_ret63.reindex(d.date).to_numpy()
+    # Benchmark relative strength uses 63 benchmark sessions, not 63 stock rows.
+    bench_ret63 = bench.pct_change(63)
+    d["rs63"] = d.ret63 - bench_ret63.reindex(pd.DatetimeIndex(d.date)).to_numpy()
     # A pullback touched EMA during one of the preceding five completed sessions.
     touch=((d.low.shift(1)<=d.ema20.shift(1)*1.01)&(d.low.shift(1)>=d.sma50.shift(1)*0.97))
     for lag in range(2,6):
