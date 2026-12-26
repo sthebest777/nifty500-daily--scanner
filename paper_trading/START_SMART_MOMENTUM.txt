@@ -1,3 +1,5 @@
 Rerun after exact-engine diagnostic added; inspect signal-to-entry funnel before full research. Research only.
 
 Regression fix: restore relative-strength feature and rerun full historical research.
+
+Moderate profile rerun: compare breakout vs pullback vs combined on 2019-2023 development and 2024-2025 validation; ₹750 planned risk per trade. Research only.
