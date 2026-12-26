@@ -25,7 +25,7 @@ POSITIONS_PATH = Path("paper_positions.csv")
 TRADES_PATH = Path("paper_trade_history.csv")
 
 INITIAL_CAPITAL = 100_000.0
-RISK_FRACTION = 0.01
+RISK_FRACTION = 0.0075
 MAX_OPEN_POSITIONS = 5
 MAX_HOLDING_SESSIONS = 20
 MIN_PROFIT_HOLD_SESSIONS = 2
@@ -304,7 +304,7 @@ def write_outputs(state, market_date, bars):
     lines += ["", "## Simulation rules", "",
         "- BUY signals are queued after the signal-day close and considered for entry at the next available NSE session open.",
         "- Initial stop is the signal-day 21 DMA; target is 2 times the entry-to-stop risk.",
-        "- Position size is limited by ₹1,000 risk, available cash and a 20% initial-capital allocation cap per stock.",
+        "- Position size is limited by ₹750 risk, available cash and a 20% initial-capital allocation cap per stock.",
         "- Stop-loss is active immediately; profit target is eligible after two completed holding sessions.",
         "- If both stop and target are touched in one session, stop-loss is assumed first (conservative).",
         "- Positions are force-closed at the close after 20 sessions if no earlier exit occurs.",
