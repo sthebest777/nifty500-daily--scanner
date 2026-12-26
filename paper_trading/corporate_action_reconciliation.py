@@ -58,7 +58,7 @@ def reconcile(flagged_csv: Path, actions_json: Path, output: Path) -> pd.DataFra
     flagged["date"] = pd.to_datetime(flagged["date"], errors="coerce").dt.normalize()
     flagged["symbol"] = flagged["symbol"].astype(str).str.upper().str.strip()
     ca["symbol"] = ca["symbol"].astype(str).str.upper().str.strip()
-    ca["ex_date"] = ca["exDate"].map(_norm_date).dt.normalize()
+    ca["ex_date"] = pd.to_datetime(ca["exDate"].map(_norm_date), errors="coerce").dt.normalize()
     ca["subject"] = ca["subject"].fillna("").astype(str)
     ca["action_type"] = ca["subject"].str.lower().map(
         lambda x: "BONUS" if "bonus" in x else
