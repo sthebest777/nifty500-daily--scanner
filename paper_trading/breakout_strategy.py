@@ -5,7 +5,7 @@ import math
 import pandas as pd
 
 CAPITAL = 100_000.0
-RISK_FRACTION = 0.01
+RISK_FRACTION = 0.0075
 MAX_POSITION_FRACTION = 0.20
 MAX_OPEN_POSITIONS = 5
 MAX_HOLDING_SESSIONS = 20
@@ -221,7 +221,7 @@ def validate_next_session_entry(signal_close: float, next_open: float, stop_pric
 
 def calculate_position_size(entry: float, stop: float, cash: float = CAPITAL,
                             capital: float = CAPITAL) -> int:
-    """Risk-size to 1% capital, capped at 20% capital allocation and available cash."""
+    """Risk-size to 0.75% capital, capped at 20% capital allocation and available cash."""
     if not all(math.isfinite(x) for x in (entry, stop, cash, capital)) or entry <= stop or stop <= 0:
         return 0
     risk_budget = capital * RISK_FRACTION
