@@ -1,3 +1,2 @@
-Run focused strategy experiments on paper-trading-test only.
-Three predeclared variants (baseline, lower volume threshold, wider RSI lower bound) across development 2019-2023 and validation 2024-2025: six total backtests.
-Use cached date-index backtest engine. Paper research only; do not place orders.
+Run controlled strategy experiments with trade-level CSV and exit/year diagnostics.
+Commit: 51232d1ee8364bedc4aa85e37a7ff88dd1ca72eb
