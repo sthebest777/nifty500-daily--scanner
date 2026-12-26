@@ -145,14 +145,14 @@ def run_backtest(spot: pd.DataFrame, options: pd.DataFrame, cfg: Config | None =
                         b = exec_rows.iloc[0]
                         entry = float(b["open"])
                         prior_option_close = float(contract["close"])
-                        if (float(b["volume"]) <= 0 or float(b["open_interest"]) <= 0 or entry <= 0
-                                or entry > prior_option_close * (1 + cfg.max_entry_gap_fraction)):
-                            skipped += 1
-                            continue
+                        invalid_entry = (
+                            float(b["volume"]) <= 0 or float(b["open_interest"]) <= 0 or entry <= 0
+                            or entry > prior_option_close * (1 + cfg.max_entry_gap_fraction)
+                        )
                         lot = int(b["lot_size"])
                         risk_per_lot = entry * lot * cfg.stop_fraction
                         alloc_per_lot = entry * lot
-                        lots = min(math.floor(cfg.risk_per_trade / risk_per_lot), math.floor(cfg.max_premium_allocation / alloc_per_lot)) if risk_per_lot > 0 and alloc_per_lot > 0 else 0
+                        lots = min(math.floor(cfg.risk_per_trade / risk_per_lot), math.floor(cfg.max_premium_allocation / alloc_per_lot)) if risk_per_lot > 0 and alloc_per_lot > 0 and not invalid_entry else 0
                         qty = lots * lot
                         if lots < 1 or not (cfg.min_premium <= entry <= cfg.max_premium) or cash < entry * qty:
                             skipped += 1
