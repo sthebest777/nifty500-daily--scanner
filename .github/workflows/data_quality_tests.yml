@@ -1,0 +1,26 @@
+name: Nifty 500 Data Quality Tests
+
+on:
+  push:
+    branches:
+      - scanner-data-quality-test
+    paths:
+      - "scanner.py"
+      - "tests/test_data_quality.py"
+      - ".github/workflows/data_quality_tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Run data quality regression tests
+        run: python -m unittest discover -s tests -p "test_data_quality.py" -v
