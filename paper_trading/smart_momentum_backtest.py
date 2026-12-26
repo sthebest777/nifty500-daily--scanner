@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 CAPITAL = 100_000.0
-RISK_PER_TRADE = 1_000.0
+RISK_PER_TRADE = 750.0  # growth/moderate profile: 0.75% of ₹1 lakh
 MAX_ALLOCATION = 20_000.0
 MAX_POSITIONS = 5
 COST_PER_SIDE = 0.0015  # conservative placeholder; replace with exact broker/tax schedule
