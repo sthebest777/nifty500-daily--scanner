@@ -1,0 +1,51 @@
+name: Historical NSE Data Quality Audit
+
+on:
+  push:
+    branches: [paper-trading-test]
+    paths:
+      - ".github/workflows/audit_historical_data.yml"
+      - "paper_trading/data_quality_audit.py"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout isolated test branch
+        uses: actions/checkout@v4
+        with:
+          ref: paper-trading-test
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install pandas
+      - name: Download completed NSE 2019-2025 history
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-historical-data-2019-2025
+          path: nse-data
+          run-id: 51514374629
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify historical dataset
+        run: |
+          test -f nse-data/download_summary.json
+          test -d nse-data/ohlcv
+          cat nse-data/download_summary.json
+          echo "OHLCV files: $(find nse-data/ohlcv -maxdepth 1 -name '*.csv' | wc -l)"
+      - name: Audit every available symbol
+        run: python paper_trading/data_quality_audit.py --data-dir nse-data --output audit_results
+      - name: Upload audit reports
+        if: always() && hashFiles('audit_results/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: nse-historical-data-quality-audit
+          path: audit_results/
+          retention-days: 30
