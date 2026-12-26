@@ -1,0 +1,36 @@
+name: NIFTY Options Historical Data Download
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: 'Start date (UDiFF available from 2024-07-08)'
+        required: true
+        default: '2024-07-08'
+      end_date:
+        description: 'End date (YYYY-MM-DD)'
+        required: true
+        default: '2026-12-25'
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - name: Download and normalize NSE NIFTY options
+        run: |
+          python derivatives/download_nifty_options.py --start "${{ inputs.start_date }}" --end "${{ inputs.end_date }}" --output data/derivatives
+      - name: Upload normalized historical dataset
+        uses: actions/upload-artifact@v4
+        with:
+          name: nifty50-options-udiff-history
+          path: |
+            data/derivatives/nifty50_options_daily.csv
+            data/derivatives/nifty50_daily.csv
+            data/derivatives/download_failures.csv
+          retention-days: 90
