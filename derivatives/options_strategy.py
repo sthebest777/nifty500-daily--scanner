@@ -183,7 +183,9 @@ def run_backtest(spot: pd.DataFrame, options: pd.DataFrame, cfg: Config | None =
 
     t = pd.DataFrame(trades)
     e = pd.DataFrame(equity_curve)
+    # Final row includes forced end-of-data liquidation costs.
     if not e.empty:
+        e.loc[e.index[-1], "equity"] = cash
         peak = e["equity"].cummax()
         dd = (e["equity"] / peak - 1).min() * 100
     else:
@@ -192,7 +194,7 @@ def run_backtest(spot: pd.DataFrame, options: pd.DataFrame, cfg: Config | None =
     gross_loss = -t.loc[t.net_pnl < 0, "net_pnl"].sum() if not t.empty else 0.0
     summary = {
         "initial_capital": cfg.initial_capital,
-        "final_equity": float(e["equity"].iloc[-1]) if not e.empty else cfg.initial_capital,
+        "final_equity": float(cash),
         "net_pnl": float(t.net_pnl.sum()) if not t.empty else 0.0,
         "trades": int(len(t)),
         "win_rate_pct": float((t.net_pnl > 0).mean() * 100) if not t.empty else 0.0,
