@@ -49,7 +49,7 @@ def load_inputs(spot_path: str | Path, options_path: str | Path):
     spot = spot.dropna(subset=["date", "close"]).sort_values("date").drop_duplicates("date", keep="last").reset_index(drop=True)
     opt = opt.dropna(subset=list(required_opt)).copy()
     opt["option_type"] = opt["option_type"].astype(str).str.upper().str.strip()
-    opt = opt[opt["option_type"].isin(["CE", "PE"]) & (opt["lot_size"] > 0) & (opt["open"] > 0) & (opt["close"] > 0)]
+    opt = opt[opt["option_type"].isin(["CE", "PE"]) & (opt["lot_size"] > 0) & (opt["open"] > 0) & (opt["close"] >= 0)]
     opt = opt.sort_values(["date", "expiry", "strike", "option_type"]).drop_duplicates(["date", "expiry", "strike", "option_type"], keep="last").reset_index(drop=True)
     return spot, opt
 
@@ -107,7 +107,7 @@ def run_backtest(spot: pd.DataFrame, options: pd.DataFrame, cfg: Config | None =
             target = p["entry_price"] + cfg.target_r * (p["entry_price"] - stop)
             exit_price, reason = None, None
             if b["low"] <= stop:
-                exit_price, reason = stop, "stop_loss"
+                exit_price, reason = min(stop, float(b["open"])), "stop_loss"
             elif b["high"] >= target:
                 exit_price, reason = target, "target"
             elif p["age"] >= cfg.max_holding_sessions:
@@ -155,7 +155,7 @@ def run_backtest(spot: pd.DataFrame, options: pd.DataFrame, cfg: Config | None =
                             # Entry is at the open; today's remaining range can hit the stop/target.
                             stop = entry * (1 - cfg.stop_fraction)
                             target = entry + cfg.target_r * (entry - stop)
-                            immediate_exit = stop if b["low"] <= stop else (target if b["high"] >= target else None)
+                            immediate_exit = min(stop, float(b["open"])) if b["low"] <= stop else (target if b["high"] >= target else None)
                             if immediate_exit is not None:
                                 reason = "stop_loss" if immediate_exit == stop else "target"
                                 gross = (immediate_exit - entry) * qty
