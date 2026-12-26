@@ -25,4 +25,13 @@ class SmartMomentumTests(unittest.TestCase):
         self.assertAlmostEqual(f.loc[cut,"ret63"],f2.loc[cut,"ret63"])
         self.assertAlmostEqual(f.loc[cut,"prior_high20"],f2.loc[cut,"prior_high20"])
 
+    def test_relative_strength_feature_is_computed(self):
+        dates=pd.date_range("2020-01-01",periods=260,freq="B")
+        close=pd.Series(range(100,360),dtype=float)
+        raw=pd.DataFrame({"date":dates,"open":close,"high":close+1,"low":close-1,"close":close,"volume":100000})
+        bench=pd.Series(close.values,index=dates)
+        result=features(raw,bench)
+        self.assertIn("rs63",result.columns)
+        self.assertTrue(result["rs63"].notna().any())
+
 if __name__=="__main__": unittest.main()
