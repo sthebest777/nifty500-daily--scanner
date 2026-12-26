@@ -18,6 +18,7 @@ class Config:
     max_dte: int = 35
     min_premium: float = 30.0
     max_premium: float = 500.0
+    max_entry_gap_fraction: float = 0.03
     stop_fraction: float = 0.30
     target_r: float = 2.0
     max_holding_sessions: int = 10
@@ -73,6 +74,8 @@ def _select_contract(options, signal_date, expiry_date, option_type, spot_close,
         return None
     day["dte"] = (day["expiry"] - signal_date).dt.days
     day = day[(day["dte"] >= cfg.min_dte) & (day["dte"] <= cfg.max_dte)]
+    # Only select contracts with actual trading activity and open interest on signal day.
+    day = day[(day["volume"] > 0) & (day["open_interest"] > 0) & (day["close"] > 0)]
     if day.empty:
         return None
     day["atm_distance"] = (day["strike"] - spot_close).abs()
@@ -141,6 +144,11 @@ def run_backtest(spot: pd.DataFrame, options: pd.DataFrame, cfg: Config | None =
                     else:
                         b = exec_rows.iloc[0]
                         entry = float(b["open"])
+                        prior_option_close = float(contract["close"])
+                        if (float(b["volume"]) <= 0 or float(b["open_interest"]) <= 0 or entry <= 0
+                                or entry > prior_option_close * (1 + cfg.max_entry_gap_fraction)):
+                            skipped += 1
+                            continue
                         lot = int(b["lot_size"])
                         risk_per_lot = entry * lot * cfg.stop_fraction
                         alloc_per_lot = entry * lot
