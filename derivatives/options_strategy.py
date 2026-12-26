@@ -106,9 +106,9 @@ def run_backtest(spot: pd.DataFrame, options: pd.DataFrame, cfg: Config | None =
             stop = p["entry_price"] * (1 - cfg.stop_fraction)
             target = p["entry_price"] + cfg.target_r * (p["entry_price"] - stop)
             exit_price, reason = None, None
-            if p["age"] >= cfg.min_holding_sessions and b["low"] <= stop:
+            if b["low"] <= stop:
                 exit_price, reason = stop, "stop_loss"
-            elif p["age"] >= cfg.min_holding_sessions and b["high"] >= target:
+            elif b["high"] >= target:
                 exit_price, reason = target, "target"
             elif p["age"] >= cfg.max_holding_sessions:
                 exit_price, reason = b["close"], "time_exit"
@@ -129,7 +129,7 @@ def run_backtest(spot: pd.DataFrame, options: pd.DataFrame, cfg: Config | None =
         if i > 0 and len(positions) < cfg.max_positions:
             prev = signals.iloc[i - 1]
             direction = prev["signal"]
-            if direction in ("CE", "PE") and not positions:
+            if direction in ("CE", "PE") and not any(p["option_type"] == direction for p in positions):
                 contract = _select_contract(opt_by_date.get(dates[i - 1], pd.DataFrame()), dates[i - 1], None, direction, float(prev["close"]), cfg)
                 # The contract must be the same listed contract on the execution date.
                 if contract is None:
