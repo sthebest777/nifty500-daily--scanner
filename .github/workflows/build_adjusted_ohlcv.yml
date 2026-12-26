@@ -1,0 +1,54 @@
+name: Build Split-Bonus Adjusted Historical OHLCV
+on:
+  push:
+    branches: [paper-trading-test]
+    paths:
+      - "paper_trading/build_adjusted_ohlcv.py"
+      - "paper_trading/test_build_adjusted_ohlcv.py"
+      - ".github/workflows/build_adjusted_ohlcv.yml"
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  adjust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: paper-trading-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas
+      - name: Unit tests
+        run: |
+          cd paper_trading
+          python -m unittest -v test_build_adjusted_ohlcv.py
+          cd ..
+      - name: Download raw historical data
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-historical-data-2019-2025
+          path: raw_data
+          run-id: 51514374629
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download corporate action data
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-corporate-action-reconciliation
+          path: action_data
+          run-id: 51983231879
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build separate adjusted dataset
+        run: |
+          mkdir -p adjusted_ohlcv
+          python paper_trading/build_adjusted_ohlcv.py --input raw_data/ohlcv --actions action_data/corporate_actions.json --output adjusted_ohlcv --events adjustment_event_diagnostics.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nse-split-bonus-adjusted-ohlcv
+          path: |
+            adjusted_ohlcv/
+            adjustment_event_diagnostics.csv
+          retention-days: 30
