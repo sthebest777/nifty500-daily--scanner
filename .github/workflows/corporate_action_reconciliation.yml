@@ -1,0 +1,46 @@
+name: NSE Corporate Action Reconciliation
+on:
+  push:
+    branches: [paper-trading-test]
+    paths:
+      - "paper_trading/corporate_action_reconciliation.py"
+      - "paper_trading/test_corporate_action_reconciliation.py"
+      - ".github/workflows/corporate_action_reconciliation.yml"
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: paper-trading-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas requests
+      - name: Test reconciliation logic
+        run: |
+          cd paper_trading
+          python -m unittest -v test_corporate_action_reconciliation.py
+          cd ..
+      - name: Download audit output
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-historical-data-quality-audit
+          path: audit_results
+          run-id: 51982122547
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fetch NSE corporate actions and reconcile flagged dates
+        run: |
+          python paper_trading/corporate_action_reconciliation.py --flagged audit_results/flagged_rows.csv --actions corporate_actions.json --output corporate_action_reconciliation.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nse-corporate-action-reconciliation
+          path: |
+            corporate_actions.json
+            corporate_action_reconciliation.csv
+          retention-days: 30
