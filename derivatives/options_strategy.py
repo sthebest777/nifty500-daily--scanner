@@ -151,7 +151,20 @@ def run_backtest(spot: pd.DataFrame, options: pd.DataFrame, cfg: Config | None =
                         else:
                             debit = entry * qty
                             cash -= debit
-                            positions.append({"entry_date": day, "signal_date": dates[i-1], "option_type": direction, "expiry": contract["expiry"], "strike": float(contract["strike"]), "entry_price": entry, "quantity": qty, "lot_size": lot, "lots": lots, "age": 0, "last_close": entry})
+                            p = {"entry_date": day, "signal_date": dates[i-1], "option_type": direction, "expiry": contract["expiry"], "strike": float(contract["strike"]), "entry_price": entry, "quantity": qty, "lot_size": lot, "lots": lots, "age": 1, "last_close": entry}
+                            # Entry is at the open; today's remaining range can hit the stop/target.
+                            stop = entry * (1 - cfg.stop_fraction)
+                            target = entry + cfg.target_r * (entry - stop)
+                            immediate_exit = stop if b["low"] <= stop else (target if b["high"] >= target else None)
+                            if immediate_exit is not None:
+                                reason = "stop_loss" if immediate_exit == stop else "target"
+                                gross = (immediate_exit - entry) * qty
+                                costs = (entry + immediate_exit) * qty * (cfg.cost_rate_per_side + cfg.slippage_rate_per_side)
+                                pnl = gross - costs
+                                cash += debit + pnl
+                                trades.append({**p, "exit_date": day, "exit_price": immediate_exit, "exit_reason": reason, "gross_pnl": gross, "costs": costs, "net_pnl": pnl})
+                            else:
+                                positions.append(p)
         mtm = cash + sum(p["last_close"] * p["quantity"] for p in positions)
         equity_curve.append({"date": day, "equity": mtm, "cash": cash, "open_positions": len(positions)})
 
