@@ -10,7 +10,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-HF_BASE = "https://huggingface.co/datasets/tejhq/indian-markets/resolve/8fe79fc/actions/nse_{year}.parquet"
+HF_BASE = "https://huggingface.co/datasets/tejhq/indian-markets/resolve/f5d0294/actions/nse_{year}.parquet"
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; research-data-audit/1.0)"}
 
 def fetch_actions(start: date, end: date) -> list[dict]:
