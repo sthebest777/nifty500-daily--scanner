@@ -81,9 +81,9 @@ def _select_contract(options, signal_date, expiry_date, option_type, spot_close,
         return None
     # Select the nearest affordable OTM contract in the signal direction.
     if option_type == "CE":
-        day = day[day["strike"] > spot_close]
+        day = day[day["strike"] >= spot_close]
     else:
-        day = day[day["strike"] < spot_close]
+        day = day[day["strike"] <= spot_close]
     day["strike_distance"] = (day["strike"] - spot_close).abs() / spot_close
     day = day[day["strike_distance"] <= cfg.max_strike_distance_fraction]
     day = day[(day["close"] * day["lot_size"] * cfg.stop_fraction) <= cfg.risk_per_trade]
