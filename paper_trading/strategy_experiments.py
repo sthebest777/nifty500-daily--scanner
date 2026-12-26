@@ -15,11 +15,7 @@ from . import breakout_strategy as strategy
 VARIANTS = [
     {"name":"baseline_vol15_rsi55_70_2R","volume":1.5,"rsi_min":55,"rsi_max":70,"target_r":2.0},
     {"name":"looser_volume12","volume":1.2,"rsi_min":55,"rsi_max":70,"target_r":2.0},
-    {"name":"stricter_volume18","volume":1.8,"rsi_min":55,"rsi_max":70,"target_r":2.0},
     {"name":"wider_rsi50_70","volume":1.5,"rsi_min":50,"rsi_max":70,"target_r":2.0},
-    {"name":"wider_rsi55_75","volume":1.5,"rsi_min":55,"rsi_max":75,"target_r":2.0},
-    {"name":"target15R","volume":1.5,"rsi_min":55,"rsi_max":70,"target_r":1.5},
-    {"name":"target25R","volume":1.5,"rsi_min":55,"rsi_max":70,"target_r":2.5},
 ]
 WINDOWS = [
     {"name":"development_2019_2023","start":"2019-10-01","end":"2023-12-31"},
