@@ -143,6 +143,9 @@ def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
     benchmark["sma200"] = benchmark["close"].rolling(200).mean()
     benchmark["return20"] = benchmark["close"] / benchmark["close"].shift(20) - 1
     benchmark_by_date = benchmark.set_index("date")
+    # Cache date-to-row positions once; repeated pandas Index membership/get_indexer
+    # calls inside the date × symbol loop were the dominant experiment cost.
+    stock_date_positions = {symbol: {d: i for i, d in enumerate(frame.index)} for symbol, frame in stocks.items()}
     dates = [d for d in benchmark["date"].tolist() if start_date is None or d >= pd.Timestamp(start_date)]
     cash = float(initial_capital)
     positions: dict[str, dict] = {}
@@ -155,9 +158,10 @@ def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
         for symbol in list(positions):
             pos = positions[symbol]
             frame = stocks[symbol]
-            if date not in frame.index:
+            row_pos = stock_date_positions[symbol].get(date)
+            if row_pos is None:
                 continue
-            bar = frame.loc[date]
+            bar = frame.iloc[row_pos]
             pos["age"] += 1
             stop_hit = float(bar["low"]) <= pos["stop"]
             target_hit = float(bar["high"]) >= pos["target"] and pos["age"] >= strategy.MIN_HOLDING_SESSIONS
@@ -181,9 +185,10 @@ def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
             if symbol in positions or len(positions) >= strategy.MAX_OPEN_POSITIONS:
                 continue
             frame = stocks[symbol]
-            if date not in frame.index:
+            row_pos = stock_date_positions[symbol].get(date)
+            if row_pos is None:
                 continue
-            entry = float(frame.loc[date, "open"])
+            entry = float(frame.iloc[row_pos]["open"])
             accepted, _ = strategy.validate_next_session_entry(candidate["signal_close"], entry, candidate["stop"])
             if not accepted:
                 continue
@@ -209,9 +214,8 @@ def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
         for symbol, frame in stocks.items():
             if symbol in positions:
                 continue
-            if date not in frame.index:
-                continue
-            row_index = frame.index.get_indexer([date])[0]
+            row_index = stock_date_positions[symbol].get(date)
+            if row_index is None:
             if row_index < 200:
                 continue
             try:
@@ -231,8 +235,9 @@ def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
         market_value = 0.0
         for symbol, pos in positions.items():
             frame = stocks[symbol]
-            if date in frame.index:
-                market_value += pos["qty"] * float(frame.loc[date, "close"])
+            row_pos = stock_date_positions[symbol].get(date)
+            if row_pos is not None:
+                market_value += pos["qty"] * float(frame.iloc[row_pos]["close"])
             else:
                 market_value += pos["qty"] * pos["entry"]
         equity_curve.append({
