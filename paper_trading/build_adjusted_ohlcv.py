@@ -65,6 +65,22 @@ def build_adjusted(input_dir: Path, actions_path: Path, output_dir: Path, event_
         df["date"]=df["date"].dt.strftime("%Y-%m-%d")
         df.to_csv(output_dir/source.name,index=False)
         files+=1; total_rows+=len(df)
+    # Collapse simultaneous split + bonus actions into one combined factor per ex-date.
+    if events:
+        raw_events=pd.DataFrame(events)
+        combined=[]
+        for (sym,ex_date), group in raw_events.groupby(["symbol","ex_date"], sort=True):
+            row=group.iloc[0].to_dict()
+            combined_factor=float(group["factor"].prod())
+            row["factor"]=combined_factor
+            row["type"]=" + ".join(sorted(set(group["type"].astype(str))))
+            row["raw_subject"]=" | ".join(group["raw_subject"].dropna().astype(str).unique())
+            row["action_count"]=len(group)
+            theoretical=float(row["previous_raw_close"])*combined_factor
+            row["theoretical_open_after_action"]=theoretical
+            row["residual_open_gap_pct"]=(float(row["ex_date_open_raw"])/theoretical-1)*100 if theoretical else None
+            combined.append(row)
+        events=combined
     pd.DataFrame(events).to_csv(event_report,index=False)
     return {"files":files,"rows":total_rows,"adjusted_events":len(events),"event_report":str(event_report)}
 
