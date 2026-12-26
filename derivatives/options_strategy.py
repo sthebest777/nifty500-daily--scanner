@@ -14,11 +14,12 @@ class Config:
     risk_per_trade: float = 1_000.0
     max_premium_allocation: float = 20_000.0
     max_positions: int = 2
-    min_dte: int = 14
+    min_dte: int = 7
     max_dte: int = 35
     min_premium: float = 30.0
     max_premium: float = 500.0
     max_entry_gap_fraction: float = 0.03
+    max_strike_distance_fraction: float = 0.05
     stop_fraction: float = 0.30
     target_r: float = 2.0
     max_holding_sessions: int = 10
@@ -78,8 +79,18 @@ def _select_contract(options, signal_date, expiry_date, option_type, spot_close,
     day = day[(day["volume"] > 0) & (day["open_interest"] > 0) & (day["close"] > 0)]
     if day.empty:
         return None
-    day["atm_distance"] = (day["strike"] - spot_close).abs()
-    day = day.sort_values(["dte", "atm_distance", "strike"])
+    # Select the nearest affordable OTM contract in the signal direction.
+    if option_type == "CE":
+        day = day[day["strike"] > spot_close]
+    else:
+        day = day[day["strike"] < spot_close]
+    day["strike_distance"] = (day["strike"] - spot_close).abs() / spot_close
+    day = day[day["strike_distance"] <= cfg.max_strike_distance_fraction]
+    day = day[(day["close"] * day["lot_size"] * cfg.stop_fraction) <= cfg.risk_per_trade]
+    day = day[(day["close"] >= cfg.min_premium) & (day["close"] <= cfg.max_premium)]
+    if day.empty:
+        return None
+    day = day.sort_values(["strike_distance", "dte", "volume"], ascending=[True, True, False])
     return day.iloc[0]
 
 
