@@ -1,3 +1,3 @@
-Trigger preliminary historical backtest. Data is raw and survivorship-biased; results are diagnostic only.
+Run adjusted historical Nifty 500 swing backtests.
 
-Re-run after end-of-window valuation fix on 2026-12-24.
+Input: split/bonus-adjusted NSE OHLCV artifact from workflow run 51983742109; benchmark: NIFTY500 daily index series from the archived 2019-2025 history artifact. Run the independent breakout portfolio backtest and the separate breakout/pullback/momentum parameter grid. Research only; current-constituent survivorship bias and unresolved non-split corporate actions remain explicit limitations.
