@@ -1,73 +1,54 @@
-"""Reconcile flagged historical OHLCV jumps with NSE-published corporate actions.
+"""Reconcile flagged OHLCV jumps with a public NSE corporate-action mirror.
 
-This is an evidence-enrichment step only: it never adjusts prices automatically.
+The mirror documents NSE official corporate-action feeds as its source. This
+script enriches flagged dates only; it never modifies price data automatically.
 """
 from __future__ import annotations
-import argparse, json, time
+import argparse, io, json, time
 from datetime import date
 from pathlib import Path
 import pandas as pd
 import requests
 
-API = "https://www.nseindia.com/api/corporates-corporateActions"
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
-    "Accept": "application/json, text/plain, */*",
-    "Referer": "https://www.nseindia.com/",
-}
+HF_BASE = "https://huggingface.co/datasets/tejhq/indian-markets/resolve/8fe79fc/actions/nse_{year}.parquet"
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; research-data-audit/1.0)"}
 
-def fetch_actions(start: date, end: date, session=None) -> list[dict]:
-    s = session or requests.Session()
-    # Establish NSE cookies before calling its JSON endpoint.
-    landing = s.get("https://www.nseindia.com/", headers=HEADERS, timeout=30)
-    landing.raise_for_status()
+def fetch_actions(start: date, end: date) -> list[dict]:
+    session = requests.Session()
     records = []
-    cursor = date(start.year, start.month, 1)
-    while cursor <= end:
-        month_end = date(cursor.year + (cursor.month == 12), 1 if cursor.month == 12 else cursor.month + 1, 1)
-        last = min(end, date.fromordinal(month_end.toordinal() - 1))
-        params = {"index": "equities", "from_date": cursor.strftime("%d-%m-%Y"),
-                  "to_date": last.strftime("%d-%m-%Y")}
-        response = s.get(API, params=params, headers=HEADERS, timeout=45)
+    for year in range(start.year, end.year + 1):
+        url = HF_BASE.format(year=year)
+        response = session.get(url, headers=HEADERS, timeout=90)
         response.raise_for_status()
-        payload = response.json()
-        if isinstance(payload, list):
-            records.extend(x for x in payload if isinstance(x, dict))
-        elif isinstance(payload, dict):
-            for key in ("data", "records", "result"):
-                if isinstance(payload.get(key), list):
-                    records.extend(x for x in payload[key] if isinstance(x, dict))
-                    break
-        time.sleep(0.35)
-        cursor = month_end
+        frame = pd.read_parquet(io.BytesIO(response.content))
+        if "exchange" in frame:
+            frame = frame[frame["exchange"].astype(str).str.upper() == "NSE"]
+        if "ex_date" in frame:
+            dates = pd.to_datetime(frame["ex_date"], errors="coerce")
+            frame = frame[(dates >= pd.Timestamp(start)) & (dates <= pd.Timestamp(end))]
+        records.extend(frame.where(pd.notna(frame), None).to_dict(orient="records"))
+        print(f"Loaded NSE actions {year}: {len(frame)}", flush=True)
+        time.sleep(0.2)
     return records
-
-def _norm_date(value):
-    if not value or str(value).strip() in ("-", "None", "nan"):
-        return pd.NaT
-    return pd.to_datetime(value, errors="coerce", dayfirst=True)
 
 def reconcile(flagged_csv: Path, actions_json: Path, output: Path) -> pd.DataFrame:
     flagged = pd.read_csv(flagged_csv)
     actions = json.loads(actions_json.read_text(encoding="utf-8"))
     ca = pd.DataFrame(actions)
     if ca.empty:
-        ca = pd.DataFrame(columns=["symbol", "subject", "exDate", "isin"])
-    for col in ("symbol", "subject", "exDate", "isin"):
+        ca = pd.DataFrame(columns=["symbol", "raw_subject", "ex_date", "type", "isin"])
+    for col in ("symbol", "raw_subject", "ex_date", "type", "isin"):
         if col not in ca: ca[col] = ""
     flagged["date"] = pd.to_datetime(flagged["date"], errors="coerce").dt.normalize()
     flagged["symbol"] = flagged["symbol"].astype(str).str.upper().str.strip()
     ca["symbol"] = ca["symbol"].astype(str).str.upper().str.strip()
-    ca["ex_date"] = pd.to_datetime(ca["exDate"].map(_norm_date), errors="coerce").dt.normalize()
-    ca["subject"] = ca["subject"].fillna("").astype(str)
-    ca["action_type"] = ca["subject"].str.lower().map(
-        lambda x: "BONUS" if "bonus" in x else
-                  "SPLIT" if ("split" in x or "sub-division" in x or "sub division" in x) else
-                  "OTHER_CORPORATE_ACTION" if x else "UNCLASSIFIED")
-    ca = ca.dropna(subset=["ex_date"])
+    ca["ex_date"] = pd.to_datetime(ca["ex_date"], errors="coerce").dt.normalize()
+    ca["subject"] = ca["raw_subject"].fillna("").astype(str)
+    ca["action_type"] = ca["type"].fillna("").astype(str).str.upper()
+    ca.loc[ca["action_type"].isin(["", "NONE", "NAN"]), "action_type"] = "UNCLASSIFIED"
     merged = flagged.merge(ca[["symbol","ex_date","subject","action_type","isin"]],
                            left_on=["symbol","date"], right_on=["symbol","ex_date"], how="left")
-    merged["reconciliation"] = merged["action_type"].fillna("NO_EXACT_NSE_ACTION_MATCH")
+    merged["reconciliation"] = merged["action_type"].fillna("NO_EXACT_ACTION_MATCH")
     merged["adjustment_status"] = "NOT_ADJUSTED_MANUAL_VERIFICATION_REQUIRED"
     output.parent.mkdir(parents=True, exist_ok=True)
     merged.to_csv(output, index=False)
@@ -82,11 +63,10 @@ def main():
     p.add_argument("--output", default="corporate_action_reconciliation.csv")
     a=p.parse_args()
     actions=fetch_actions(date.fromisoformat(a.start), date.fromisoformat(a.end))
-    Path(a.actions).write_text(json.dumps(actions, ensure_ascii=False, indent=2), encoding="utf-8")
+    Path(a.actions).write_text(json.dumps(actions, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     result=reconcile(Path(a.flagged), Path(a.actions), Path(a.output))
-    print(f"NSE corporate-action records: {len(actions)}")
+    print(f"Corporate-action records loaded: {len(actions)}")
     print(result["reconciliation"].value_counts(dropna=False).to_string())
     print("No OHLCV values were modified.")
 
-if __name__ == "__main__":
-    main()
+if __name__ == "__main__": main()
