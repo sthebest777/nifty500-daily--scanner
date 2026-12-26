@@ -122,7 +122,7 @@ def run_backtest(spot: pd.DataFrame, options: pd.DataFrame, cfg: Config | None =
             exit_price, reason = None, None
             if b["low"] <= stop:
                 exit_price, reason = min(stop, float(b["open"])), "stop_loss"
-            elif b["high"] >= target:
+            elif p["age"] >= cfg.min_holding_sessions and b["high"] >= target:
                 exit_price, reason = target, "target"
             elif p["age"] >= cfg.max_holding_sessions:
                 exit_price, reason = b["close"], "time_exit"
@@ -174,7 +174,8 @@ def run_backtest(spot: pd.DataFrame, options: pd.DataFrame, cfg: Config | None =
                             # Entry is at the open; today's remaining range can hit the stop/target.
                             stop = entry * (1 - cfg.stop_fraction)
                             target = entry + cfg.target_r * (entry - stop)
-                            immediate_exit = min(stop, float(b["open"])) if b["low"] <= stop else (target if b["high"] >= target else None)
+                            # Swing target is not allowed on entry day; protective stop is always active.
+                            immediate_exit = min(stop, float(b["open"])) if b["low"] <= stop else None
                             if immediate_exit is not None:
                                 reason = "stop_loss" if immediate_exit == stop else "target"
                                 gross = (immediate_exit - entry) * qty
