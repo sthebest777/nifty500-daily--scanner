@@ -215,8 +215,7 @@ def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
             if symbol in positions:
                 continue
             row_index = stock_date_positions[symbol].get(date)
-            if row_index is None:
-            if row_index < 200:
+            if row_index is None or row_index < 200:
                 continue
             try:
                 result = strategy.evaluate_precomputed(
