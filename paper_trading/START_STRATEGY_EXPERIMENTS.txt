@@ -1,6 +1,3 @@
-Run controlled strategy experiments on the paper-trading-test branch only.
-Retry with six-hour workflow timeout.
-
-Optimised precomputed-indicator backtest and isolated development/validation windows. Run 7 variants in each window.
-
-Final date-index lookup compatibility adjustment.
+Run focused strategy experiments on paper-trading-test only.
+Three predeclared variants (baseline, lower volume threshold, wider RSI lower bound) across development 2019-2023 and validation 2024-2025: six total backtests.
+Use cached date-index backtest engine. Paper research only; do not place orders.
