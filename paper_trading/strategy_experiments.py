@@ -31,6 +31,8 @@ def main():
     benchmark=pd.read_csv(root/"benchmark/NIFTY500.csv")
     benchmark["date"]=pd.to_datetime(benchmark["date"]).dt.normalize()
     rows=[]
+    all_trades=[]
+    diagnostics=[]
     original=(strategy.MIN_VOLUME_RATIO,strategy.RSI_MIN,strategy.RSI_MAX,strategy.TARGET_R_MULTIPLE)
     try:
         with tempfile.TemporaryDirectory() as td:
@@ -48,6 +50,15 @@ def main():
                     result=engine.run_backtest(root,bench_path,output_dir=None,start_date=window["start"],end_date=window["end"])
                     trades=pd.DataFrame(result["trades"])
                     summary=result["summary"]
+                    if not trades.empty:
+                        trades.insert(0,"variant",v["name"])
+                        trades.insert(0,"window",window["name"])
+                        all_trades.append(trades)
+                        for reason, group in trades.groupby("exit_reason"):
+                            diagnostics.append({"window":window["name"],"variant":v["name"],"group":"exit_reason","segment":reason,"trades":len(group),"win_rate_pct":round((group["pnl"]>0).mean()*100,2),"net_pnl":round(group["pnl"].sum(),2),"avg_pnl":round(group["pnl"].mean(),2)})
+                        trades["entry_year"]=pd.to_datetime(trades["entry_date"]).dt.year
+                        for year, group in trades.groupby("entry_year"):
+                            diagnostics.append({"window":window["name"],"variant":v["name"],"group":"entry_year","segment":int(year),"trades":len(group),"win_rate_pct":round((group["pnl"]>0).mean()*100,2),"net_pnl":round(group["pnl"].sum(),2),"avg_pnl":round(group["pnl"].mean(),2)})
                     rows.append({"window":window["name"],**v,**summary})
                     print(json.dumps(rows[-1],default=str))
     finally:
@@ -55,6 +66,9 @@ def main():
     out=Path(a.output_dir); out.mkdir(parents=True,exist_ok=True)
     pd.DataFrame(rows).to_csv(out/"strategy_comparison.csv",index=False)
     (out/"strategy_comparison.json").write_text(json.dumps(rows,indent=2,default=str),encoding="utf-8")
+    if all_trades:
+        pd.concat(all_trades,ignore_index=True).to_csv(out/"trade_level_detail.csv",index=False)
+    pd.DataFrame(diagnostics).to_csv(out/"trade_diagnostics.csv",index=False)
     print("\nCompleted",len(rows),"window/variant tests.")
 
 if __name__=="__main__":
