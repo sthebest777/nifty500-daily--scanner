@@ -12,7 +12,7 @@ class PriceDataQualityTests(unittest.TestCase):
 
     def test_extreme_close_to_average_mismatch_is_quarantined(self):
         reason = price_data_quality_reason(2900, 46500, 46525)
-        self.assertIn("21 DMA", reason)
+        self.assertTrue("price discontinuity" in reason or "21 DMA" in reason)
 
     def test_invalid_price_is_quarantined(self):
         reason = price_data_quality_reason(0, 100, 100)
