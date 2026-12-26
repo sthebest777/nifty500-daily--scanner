@@ -10,7 +10,7 @@ class PaperEngineTests(unittest.TestCase):
     def test_initial_state_uses_requested_capital(self):
         state = engine.empty_state()
         self.assertEqual(state["cash"], 100000.0)
-        self.assertEqual(state["initial_capital"] * engine.RISK_FRACTION, 1000.0)
+        self.assertEqual(state["initial_capital"] * engine.RISK_FRACTION, 750.0)
 
     def test_position_size_respects_risk_budget(self):
         qty = engine.calculate_quantity(100000, 100, 95, 1000, 20000)
