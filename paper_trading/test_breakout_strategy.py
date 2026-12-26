@@ -7,10 +7,10 @@ import breakout_strategy as strategy
 
 
 class BreakoutStrategyTests(unittest.TestCase):
-    def test_position_size_respects_one_percent_risk(self):
+    def test_position_size_respects_point_seventy_five_percent_risk(self):
         qty = strategy.calculate_position_size(500, 470)
-        self.assertEqual(qty, 33)
-        self.assertLessEqual(qty * 30, 1000)
+        self.assertEqual(qty, 25)
+        self.assertLessEqual(qty * 30, 750)
 
     def test_position_size_respects_twenty_percent_allocation(self):
         qty = strategy.calculate_position_size(100, 95)
