@@ -4,6 +4,11 @@ Status: approved research configuration; paper-only. This document does not auth
 Branch: paper-trading-test
 Virtual capital: INR 100,000
 
+## Performance target
+- Target out-of-sample win rate: at least 50%, measured after estimated transaction costs.
+- Win rate is a research target, not a guaranteed result or a setting that can be forced. Report it alongside profit factor, expectancy, average win/loss, trade count, annual results and maximum drawdown.
+- Do not accept a strategy solely because it reaches 50% wins; it must remain profitable after costs and pass the existing drawdown and data-quality checks.
+
 ## Risk limits
 - Planned risk per trade: 0.75% of initial capital (INR 750).
 - Maximum simultaneous positions: 5.
@@ -21,7 +26,7 @@ Include realised and unrealised P&L and estimated transaction costs. Persist the
 
 ## Validation requirements
 - Run the drawdown-control backtest on adjusted historical prices.
-- Report development and validation periods separately, including max drawdown, profit factor, expectancy, trade count, annual results and costs.
+- Report development and validation periods separately, including win rate, max drawdown, profit factor, expectancy, trade count, annual results and costs.
 - Stress test with higher transaction costs and delayed entries.
 - If the 5% hard-stop rule is breached due to gaps/slippage, report the overshoot; never describe 5% as a guaranteed loss ceiling.
 - Keep the system paper-only until all pre-agreed out-of-sample performance and data-quality gates pass.
