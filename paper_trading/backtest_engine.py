@@ -164,7 +164,7 @@ def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
             bar = frame.iloc[row_pos]
             pos["age"] += 1
             stop_hit = float(bar["low"]) <= pos["stop"]
-            target_hit = float(bar["high"]) >= pos["target"] and pos["age"] >= strategy.MIN_HOLDING_SESSIONS
+            target_hit = float(bar["high"]) >= pos["target"]
             if stop_hit:
                 fill = min(float(bar["open"]), pos["stop"])  # conservative gap-through stop
                 cash, trade = _close_position(pos, date, fill, "stop_loss", cash)
@@ -189,19 +189,19 @@ def run_backtest(data_dir: str | Path, benchmark_csv: str | Path,
             if row_pos is None:
                 continue
             entry = float(frame.iloc[row_pos]["open"])
-            accepted, _ = strategy.validate_next_session_entry(candidate["signal_close"], entry, candidate["stop"])
+            fixed_stop = entry * 0.95
+            accepted, _ = strategy.validate_next_session_entry(candidate["signal_close"], entry, fixed_stop)
             if not accepted:
                 continue
-            qty = strategy.calculate_position_size(entry, candidate["stop"], cash=cash, capital=initial_capital)
+            qty = strategy.calculate_position_size(entry, fixed_stop, cash=cash, capital=initial_capital)
             if qty <= 0:
                 continue
             value = qty * entry
             fee = value * strategy.ESTIMATED_COST_RATE
             cash -= value + fee
-            risk_per_share = entry - candidate["stop"]
             positions[symbol] = {
-                "symbol": symbol, "entry_date": date, "entry": entry, "stop": candidate["stop"],
-                "target": entry + strategy.TARGET_R_MULTIPLE * risk_per_share, "qty": qty, "entry_value": value,
+                "symbol": symbol, "entry_date": date, "entry": entry, "stop": fixed_stop,
+                "target": entry * 1.10, "qty": qty, "entry_value": value,
                 "age": 0, "score": candidate["score"],
             }
         pending = []
