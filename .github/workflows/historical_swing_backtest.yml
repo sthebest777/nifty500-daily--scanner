@@ -58,6 +58,9 @@ jobs:
       - name: Run independent momentum family backtests on adjusted prices
         run: |
           python -m paper_trading.smart_momentum_backtest --data-dir nse-data --benchmark nse-data/benchmark/NIFTY500.csv --output adjusted_momentum_results
+      - name: Build monthly target-attainment report
+        if: always()
+        run: python -m paper_trading.monthly_target_report --breakout adjusted_breakout_results --momentum adjusted_momentum_results --output monthly_target_report
       - name: Upload adjusted historical backtest results
         if: always() && (hashFiles('adjusted_breakout_results/summary.json') != '' || hashFiles('adjusted_momentum_results/comparison.csv') != '')
         uses: actions/upload-artifact@v4
@@ -66,4 +69,5 @@ jobs:
           path: |
             adjusted_breakout_results/
             adjusted_momentum_results/
+            monthly_target_report/
           retention-days: 30
