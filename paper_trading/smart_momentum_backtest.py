@@ -134,12 +134,13 @@ def run(data_dir, benchmark_path, start, end, setup="both", top_pct=.30, target_
             if sym in positions or len(positions)>=MAX_POSITIONS or sym not in frames or date not in frames[sym].index: continue
             bar=frames[sym].loc[date]; entry=float(bar.open)
             if entry<=0 or entry>sig["signal_close"]*(1+GAP_LIMIT): continue
-            risk=entry-sig["stop"]
-            if risk<=0: continue
-            qty=min(int(RISK_PER_TRADE/risk),int(MAX_ALLOCATION/entry),int(cash/(entry*(1+COST_PER_SIDE))))
+            # Standardized exits: fixed -5% stop and +10% target from actual entry.
+            fixed_stop=entry*0.95
+            risk_per_share=entry-fixed_stop
+            qty=min(int(RISK_PER_TRADE/risk_per_share),int(MAX_ALLOCATION/entry),int(cash/(entry*(1+COST_PER_SIDE))))
             if qty<=0: continue
             value=qty*entry; cash-=value*(1+COST_PER_SIDE)
-            positions[sym]={"qty":qty,"entry":entry,"entry_value":value,"stop":sig["stop"],"target":entry+target_r*risk,"age":0,"entry_date":date,"family":sig["family"]}
+            positions[sym]={"qty":qty,"entry":entry,"entry_value":value,"stop":fixed_stop,"target":entry*1.10,"age":0,"entry_date":date,"family":sig["family"]}
         pending=[]
         # Today's close creates signals for next session only.
         if date in signals: pending=signals[date]
@@ -157,7 +158,7 @@ def run(data_dir, benchmark_path, start, end, setup="both", top_pct=.30, target_
     peak=CAPITAL; dd=0
     for pt in curve:
         peak=max(peak,pt["equity"]); dd=max(dd,(peak-pt["equity"])/peak if peak else 0)
-    summary={"period":f"{start} to {end}","setup":setup,"top_pct":top_pct,"target_R":target_r,"initial_capital":CAPITAL,"final_equity":round(cash,2),"net_profit":round(cash-CAPITAL,2),"trades":len(trades),"win_rate_pct":round(100*sum(x>0 for x in pnls)/len(pnls),2) if pnls else 0,"profit_factor":round(wins/losses,3) if losses else None,"max_drawdown_pct":round(dd*100,2),"avg_trade_pnl":round(float(np.mean(pnls)),2) if pnls else 0,"cost_per_side":COST_PER_SIDE,"warning":"Current constituent universe and unadjusted bhavcopy prices; survivorship/corporate-action bias remain. Cost is a conservative proxy, not exact broker charges."}
+    summary={"period":f"{start} to {end}","setup":setup,"top_pct":top_pct,"fixed_stop_pct":5.0,"fixed_target_pct":10.0,"initial_capital":CAPITAL,"final_equity":round(cash,2),"net_profit":round(cash-CAPITAL,2),"trades":len(trades),"win_rate_pct":round(100*sum(x>0 for x in pnls)/len(pnls),2) if pnls else 0,"profit_factor":round(wins/losses,3) if losses else None,"max_drawdown_pct":round(dd*100,2),"avg_trade_pnl":round(float(np.mean(pnls)),2) if pnls else 0,"cost_per_side":COST_PER_SIDE,"warning":"Current constituent universe and unadjusted bhavcopy prices; survivorship/corporate-action bias remain. Cost is a conservative proxy, not exact broker charges."}
     if output:
         out=Path(output); out.mkdir(parents=True,exist_ok=True)
         pd.DataFrame(trades).to_csv(out/"trades.csv",index=False); pd.DataFrame(curve).to_csv(out/"equity_curve.csv",index=False)
@@ -174,11 +175,10 @@ def main():
     for period,start,end in periods:
         for setup in ("breakout","pullback","both"):
             for top in (.20,.30,.40):
-                for target in (2.0,2.5):
-                    name=f"{period}_{setup}_top{int(top*100)}_r{target}"
-                    result=run(a.data_dir,a.benchmark,start,end,setup,top,target,Path(a.output)/name)
-                    result["period_name"]=period; results.append(result)
-                    print(json.dumps(result),flush=True)
+                name=f"{period}_{setup}_top{int(top*100)}_fixed10_5"
+                result=run(a.data_dir,a.benchmark,start,end,setup,top,2.0,Path(a.output)/name)
+                result["period_name"]=period; results.append(result)
+                print(json.dumps(result),flush=True)
     pd.DataFrame(results).to_csv(Path(a.output)/"comparison.csv",index=False)
 
 if __name__=="__main__": main()
