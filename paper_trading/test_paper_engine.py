@@ -29,11 +29,19 @@ class PaperEngineTests(unittest.TestCase):
         bar = {"open": 100, "high": 112, "low": 94, "close": 108}
         self.assertEqual(engine.choose_exit(position, bar, 3), (95, "STOP_LOSS"))
 
-    def test_target_only_after_minimum_two_sessions(self):
+    def test_ten_percent_target_active_from_first_session(self):
         position = {"stop_price": 95, "target_price": 110}
         bar = {"open": 100, "high": 112, "low": 99, "close": 111}
-        self.assertIsNone(engine.choose_exit(position, bar, 1))
-        self.assertEqual(engine.choose_exit(position, bar, 2), (110, "TARGET"))
+        self.assertEqual(engine.choose_exit(position, bar, 1), (110, "TARGET"))
+
+    def test_fixed_five_percent_stop_and_ten_percent_target(self):
+        entry = 200.0
+        stop = entry * 0.95
+        target = entry * 1.10
+        self.assertAlmostEqual(stop, 190.0)
+        self.assertAlmostEqual(target, 220.0)
+        qty = engine.calculate_quantity(100000, entry, stop, 750, 20000)
+        self.assertEqual(qty, 75)
 
     def test_time_exit_after_twenty_sessions(self):
         position = {"stop_price": 95, "target_price": 120}
