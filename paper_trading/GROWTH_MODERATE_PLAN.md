@@ -12,9 +12,9 @@ Capital: ₹1,00,000 virtual capital.
 - Maximum simultaneous positions: 5.
 - Maximum initial allocation per stock: 20% of capital (₹20,000).
 - Per-trade planned risk: 0.75% of initial capital (₹750); this is a sizing budget, not a guaranteed maximum loss because gaps/slippage can exceed stops.
-- Initial stop: strategy-defined technical stop; skip trades with stop distance above 7%.
+- Fixed stop-loss: 5% below actual paper entry price; fixed take-profit: 10% above actual paper entry price (2:1 reward-to-risk before costs and slippage).
 - Entry: signal on completed daily close, execute in simulation at next session open; skip opening gaps above 3%.
-- Exit: stop-first when stop and target are both touched; target at 2R after minimum 2 sessions; time exit at 20 sessions.
+- Exit: fixed -5% stop or +10% target active from first holding session; if both levels are touched, assume stop first; time exit at 20 sessions.
 
 ## Research status — honest baseline
 The latest completed parameter experiment (2019–2023 development; 2024–2025 validation) showed:
