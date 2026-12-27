@@ -28,7 +28,6 @@ INITIAL_CAPITAL = 100_000.0
 RISK_FRACTION = 0.0075
 MAX_OPEN_POSITIONS = 5
 MAX_HOLDING_SESSIONS = 20
-MIN_PROFIT_HOLD_SESSIONS = 2
 MAX_CAPITAL_PER_POSITION = 0.20
 ESTIMATED_COST_RATE = 0.001  # 0.10% per side estimate; replace with actual broker charges.
 HEADERS = {
@@ -121,10 +120,10 @@ def choose_exit(position, bar, sessions_held):
     stop, target = float(position["stop_price"]), float(position["target_price"])
     if opn <= stop:
         return opn, "STOP_GAP"
-    if sessions_held >= MIN_PROFIT_HOLD_SESSIONS and opn >= target:
+    if opn >= target:
         return opn, "TARGET_GAP"
     stop_hit = low <= stop
-    target_hit = high >= target and sessions_held >= MIN_PROFIT_HOLD_SESSIONS
+    target_hit = high >= target
     if stop_hit:  # Conservative assumption if both stop and target were touched.
         return stop, "STOP_LOSS"
     if target_hit:
@@ -186,16 +185,11 @@ def fill_pending_entries(state, bars, market_date):
             continue
         bar = bars.loc[symbol]
         entry = float(bar["open"])  # Next available NSE session open, never the signal-day close.
-        stop = float(signal["dma21"])
-        if entry <= stop or stop <= 0:
-            print(f"SKIP {symbol}: next-session open ₹{entry:.2f} is not above 21-DMA stop ₹{stop:.2f}.")
-            continue
+        stop = entry * 0.95
+        target = entry * 1.10
         signal_close = float(signal.get("signal_close", 0))
         if signal_close <= 0 or (entry / signal_close) - 1 > 0.03:
             print(f"SKIP {symbol}: next-session opening gap exceeds 3%; no chasing.")
-            continue
-        if (entry - stop) / entry > 0.07:
-            print(f"SKIP {symbol}: entry-to-stop distance exceeds 7%.")
             continue
         risk_budget = state["initial_capital"] * RISK_FRACTION
         capital_cap = state["initial_capital"] * MAX_CAPITAL_PER_POSITION
@@ -213,12 +207,12 @@ def fill_pending_entries(state, bars, market_date):
             "entry_price": round(entry, 2),
             "quantity": int(qty),
             "stop_price": round(stop, 2),
-            "target_price": round(entry + 2 * risk_per_share, 2),
+            "target_price": round(target, 2),
             "sessions_held": 0,
             "last_close": round(float(bar["close"]), 2),
             "estimated_buy_cost": round(buy_cost, 2),
         })
-        print(f"PAPER BUY {symbol}: {qty} shares at ₹{entry:.2f}; stop ₹{stop:.2f}; target ₹{entry + 2*risk_per_share:.2f}")
+        print(f"PAPER BUY {symbol}: {qty} shares at ₹{entry:.2f}; fixed stop -5% ₹{stop:.2f}; target +10% ₹{target:.2f}")
     state["pending_entries"] = still_pending
 
 
@@ -303,14 +297,14 @@ def write_outputs(state, market_date, bars):
             )
     lines += ["", "## Simulation rules", "",
         "- BUY signals are queued after the signal-day close and considered for entry at the next available NSE session open.",
-        "- Initial stop is the signal-day 21 DMA; target is 2 times the entry-to-stop risk.",
-        "- Position size is limited by ₹750 risk, available cash and a 20% initial-capital allocation cap per stock.",
-        "- Stop-loss is active immediately; profit target is eligible after two completed holding sessions.",
+        "- Every new position uses a fixed -5% stop-loss and +10% take-profit from its actual next-session-open entry price.",
+        "- Position size is limited by ₹750 planned risk, available cash and a 20% initial-capital allocation cap per stock; at a 5% stop this is at most ₹15,000 notional before costs.",
+        "- Both stop-loss and take-profit are active from the first holding session.",
         "- If both stop and target are touched in one session, stop-loss is assumed first (conservative).",
         "- Positions are force-closed at the close after 20 sessions if no earlier exit occurs.",
         "- Missing symbols are skipped; this engine does not send live orders.",
         "",
-        "**Caution:** Results are simulated. The 21-DMA stop, 2R target and illustrative cost estimate are assumptions to validate, not proven profitable rules."
+        "**Caution:** Results are simulated. The fixed +10%/-5% exits and illustrative cost estimate are assumptions to validate, not proven profitable rules."
     ]
     REPORT_PATH.write_text("\n".join(lines), encoding="utf-8")
 
