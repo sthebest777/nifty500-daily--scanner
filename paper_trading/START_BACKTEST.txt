@@ -1,3 +1,5 @@
 Run adjusted historical Nifty 500 swing backtests.
 
 Input: split/bonus-adjusted NSE OHLCV artifact from workflow run 51983742109; benchmark: NIFTY500 daily index series from the archived 2019-2025 history artifact. Run the independent breakout portfolio backtest and the separate breakout/pullback/momentum parameter grid. Research only; current-constituent survivorship bias and unresolved non-split corporate actions remain explicit limitations.
+
+Updated exit mandate: every newly opened historical paper position uses a fixed +10% take-profit and -5% stop-loss from next-session-open entry, active from the first holding session. Use ₹100,000 initial capital, 0.75% planned risk per trade, maximum five simultaneous positions, and report actual win rate against the 50% research target. Report net-of-cost win rate, profit factor, expectancy, annual results and max drawdown; do not claim 50% as achieved unless the out-of-sample results show it.
