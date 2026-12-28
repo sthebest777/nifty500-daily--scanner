@@ -101,3 +101,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# Trigger workflow registration after adding the dedicated Actions workflow.
