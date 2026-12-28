@@ -30,7 +30,7 @@ def load_symbol(path):
     aligned=(d.close>=d.sma30)&(d.close>=d.sma50)&(d.close>=d.sma100)&(d.close>=d.sma200)
     # Only first day in a fresh alignment run can generate a signal.
     d["aligned"]=aligned
-    d["signal"]=aligned & ~aligned.shift(1,fill_value=False) & (d.close>d.prior_high20)
+    d["signal"]=aligned & (d.close>d.prior_high20)
     d["ret20"]=d.close/d.close.shift(20)-1
     return d
 
