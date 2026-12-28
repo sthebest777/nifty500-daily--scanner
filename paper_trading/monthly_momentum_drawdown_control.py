@@ -142,7 +142,6 @@ def run_period(root,start,end,out,drawdown_stop=0.15):
 
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument("--data-dir",default="nse-data"); ap.add_argument("--output",default="monthly_momentum_results")
-    a=ap.parse_args()
     ap.add_argument("--stops", nargs="+", type=float, default=[0.10,0.12,0.15])
     a=ap.parse_args()
     windows=[("development","2020-01-01","2022-12-31"),("validation","2023-01-01","2024-12-31"),("holdout","2025-01-01","2025-12-31")]
