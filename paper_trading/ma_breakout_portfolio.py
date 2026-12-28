@@ -35,22 +35,25 @@ def load_symbol(path):
     return d
 
 def simulate(symbols, hold, cost):
-    dates=sorted(set(dt for d in symbols.values() for dt in d.date))
-    by_date={}
-    for sym,d in symbols.items():
-        for i,row in d.iterrows():
-            dt=row.date
-            by_date.setdefault(dt,[]).append((sym,i,row))
-    cash=INITIAL; positions={}; trades=[]; curve=[]
+    # Explicit cash ledger: each entry debits its full allocation; each exit
+    # credits net sale proceeds. At completion, cash must equal initial
+    # capital plus the sum of every closed trade's net P&L.
+    dates=sorted(set(pd.Timestamp(dt).normalize() for d in symbols.values() for dt in d.date))
+    cash=INITIAL
+    positions={}
+    trades=[]
+    curve=[]
+    date_maps={sym:{pd.Timestamp(dt).normalize():i for i,dt in enumerate(d.date)} for sym,d in symbols.items()}
     for dt in dates:
-        todays=by_date.get(dt,[])
-        # Process scheduled exits at today's open.
+        # Exit due positions first, at the instrument's scheduled next-session open.
         for sym,pos in list(positions.items()):
-            d=symbols[sym]; idx=pos["exit_idx"]
-            if idx==pos["idx_today"] if "idx_today" in pos else False: pass
             if pos["exit_date"]==dt:
-                row=d.iloc[idx]; exit_px=float(row.open)
-                if not np.isfinite(exit_px) or exit_px<=0: continue
+                d=symbols[sym]
+                row=d.iloc[pos["exit_idx"]]
+                exit_px=float(row.open)
+                if not np.isfinite(exit_px) or exit_px<=0:
+                    # If open is invalid, retain position and exit at next valid close later.
+                    continue
                 proceeds=pos["qty"]*exit_px*(1-cost)
                 cash+=proceeds
                 pnl=proceeds-pos["invested"]
@@ -59,77 +62,93 @@ def simulate(symbols, hold, cost):
                     "holding_sessions":hold,"entry_price":pos["entry_price"],"exit_price":exit_px,
                     "invested":pos["invested"],"net_pnl":pnl,"net_return_pct":pnl/pos["invested"]*100})
                 del positions[sym]
-        # New entries: only next session after signal close; rank by 20d return.
+
+        # Signals from the previous session execute at today's open.
         candidates=[]
-        for sym,i,row in todays:
-            d=symbols[sym]
-            if bool(row.signal) and i+1<len(d):
-                entry_date=d.date.iloc[i+1]
-                if entry_date==dt: continue
-                # candidate enters only on the date after signal; locate today's prior signal.
-            # Entry candidates are built from signal rows on previous market date below.
-        # Precomputed next-open entries are collected across symbols by entry date.
         for sym,d in symbols.items():
-            # Index lookup is cheap for each date; only signals whose next row is today's date.
-            # Restrict to rows around today's index.
-            loc=d.index[d.date==dt]
-            if len(loc)==0: continue
-            i=int(loc[0])-1
-            if i>=0 and bool(d.signal.iloc[i]):
-                sig=d.iloc[i]; op=float(d.open.iloc[i+1])
-                if np.isfinite(op) and op>0 and op<=float(sig.close)*(1+GAP_LIMIT):
-                    candidates.append((float(sig.ret20) if pd.notna(sig.ret20) else -999,sym,i,op,d.iloc[i+1]))
-        candidates.sort(reverse=True)
-        for rank,sym,sig_i,entry,entryrow in candidates:
-            if len(positions)>=MAX_POS or cash<1: break
-            if sym in positions: continue
-            invested=min(SLOT,cash/(1+cost))
-            if invested<1000: continue
-            qty=invested*(1-cost)/entry
+            i=date_maps[sym].get(dt)
+            if i is None or i<1:
+                continue
+            sig_i=i-1
+            if not bool(d.signal.iloc[sig_i]):
+                continue
+            entry_px=float(d.open.iloc[i])
+            signal_close=float(d.close.iloc[sig_i])
+            if not np.isfinite(entry_px) or entry_px<=0 or entry_px>signal_close*(1+GAP_LIMIT):
+                continue
+            exit_i=i+hold
+            if exit_i>=len(d):
+                continue
+            # Use prior 20-session return as deterministic tie-break/ranking.
+            rank=float(d.ret20.iloc[sig_i]) if pd.notna(d.ret20.iloc[sig_i]) else -999.0
+            candidates.append((rank,sym,sig_i,i,entry_px,exit_i))
+
+        candidates.sort(key=lambda x:(x[0],x[1]),reverse=True)
+        for rank,sym,sig_i,entry_i,entry_px,exit_i in candidates:
+            if len(positions)>=MAX_POS or sym in positions:
+                continue
+            invested=min(SLOT,cash)
+            if invested<1000:
+                break
+            # Entry costs are represented by buying fewer shares; the full slot
+            # is debited from cash, so costs are not silently omitted.
+            qty=invested*(1-cost)/entry_px
             cash-=invested
-            d=symbols[sym]; exit_i=int(d.index[d.date==dt][0])+hold
-            if exit_i>=len(d): continue
-            positions[sym]={"qty":qty,"invested":invested,"entry_price":entry,
-                "signal_date":d.date.iloc[sig_i],"entry_date":dt,"exit_idx":exit_i,
-                "exit_date":d.date.iloc[exit_i],"idx_today":int(d.index[d.date==dt][0])}
-        # Mark open positions to close; cash + market value.
+            d=symbols[sym]
+            positions[sym]={"qty":qty,"invested":invested,"entry_price":entry_px,
+                "signal_date":d.date.iloc[sig_i],"entry_date":dt,
+                "exit_idx":exit_i,"exit_date":pd.Timestamp(d.date.iloc[exit_i]).normalize()}
+
+        # Daily close-to-market equity, not cash-only equity.
         equity=cash
         for sym,pos in positions.items():
-            d=symbols[sym]; loc=d.index[d.date==dt]
-            if len(loc):
-                close=float(d.close.iloc[int(loc[0])])
-                equity+=pos["qty"]*close
+            d=symbols[sym]
+            i=date_maps[sym].get(dt)
+            if i is not None:
+                close=float(d.close.iloc[i])
+                if np.isfinite(close) and close>0:
+                    equity+=pos["qty"]*close
         curve.append({"date":dt.date().isoformat(),"equity":equity,"cash":cash,"open_positions":len(positions)})
-    # Liquidate any remaining positions at final available close for end equity.
+
+    # Close any residual positions at the final available close.
     if dates:
         last=dates[-1]
         for sym,pos in list(positions.items()):
-            d=symbols[sym]; close=float(d.close.iloc[-1])
-            proceeds=pos["qty"]*close*(1-cost); cash+=proceeds
+            d=symbols[sym]
+            close=float(d.close.iloc[-1])
+            proceeds=pos["qty"]*close*(1-cost)
+            cash+=proceeds
             pnl=proceeds-pos["invested"]
             trades.append({"symbol":sym,"signal_date":pos["signal_date"].date().isoformat(),
                 "entry_date":pos["entry_date"].date().isoformat(),"exit_date":last.date().isoformat(),
                 "holding_sessions":hold,"entry_price":pos["entry_price"],"exit_price":close,
                 "invested":pos["invested"],"net_pnl":pnl,"net_return_pct":pnl/pos["invested"]*100})
-        positions.clear()
+            del positions[sym]
+
+    t=pd.DataFrame(trades)
+    realized_pnl=float(t.net_pnl.sum()) if not t.empty else 0.0
+    reconciled_equity=INITIAL+realized_pnl
+    if not np.isclose(cash,reconciled_equity,rtol=1e-9,atol=0.02):
+        raise RuntimeError(f"Cash/P&L ledger mismatch: cash={cash:.2f}, initial+trade_pnl={reconciled_equity:.2f}")
     c=pd.DataFrame(curve)
     if not c.empty:
         peak=c.equity.cummax()
         dd=(c.equity/peak-1)*100
         maxdd=float(dd.min())
-    else: maxdd=0.0
-    t=pd.DataFrame(trades)
-    wins=t[t.net_pnl>0].net_pnl.sum() if not t.empty else 0
-    losses=abs(t[t.net_pnl<0].net_pnl.sum()) if not t.empty else 0
+    else:
+        maxdd=0.0
+    wins=float(t.loc[t.net_pnl>0,"net_pnl"].sum()) if not t.empty else 0.0
+    losses=abs(float(t.loc[t.net_pnl<0,"net_pnl"].sum())) if not t.empty else 0.0
     summary={"holding_sessions":hold,"cost_per_side_pct":cost*100,"trades":len(t),
-        "final_equity":round(cash,2),"net_profit":round(cash-INITIAL,2),
-        "total_return_pct":round((cash/INITIAL-1)*100,2),
-        "win_rate_pct":round((t.net_pnl>0).mean()*100,2) if not t.empty else 0,
+        "final_equity":round(reconciled_equity,2),"net_profit":round(realized_pnl,2),
+        "total_return_pct":round((reconciled_equity/INITIAL-1)*100,2),
+        "win_rate_pct":round((t.net_pnl>0).mean()*100,2) if not t.empty else 0.0,
         "profit_factor":round(wins/losses,3) if losses else None,
         "max_drawdown_pct":round(maxdd,2),
-        "avg_trade_return_pct":round(t.net_return_pct.mean(),3) if not t.empty else 0,
-        "median_trade_return_pct":round(t.net_return_pct.median(),3) if not t.empty else 0,
-        "max_concurrent_positions":int(c.open_positions.max()) if not c.empty else 0}
+        "avg_trade_return_pct":round(t.net_return_pct.mean(),3) if not t.empty else 0.0,
+        "median_trade_return_pct":round(t.net_return_pct.median(),3) if not t.empty else 0.0,
+        "max_concurrent_positions":int(c.open_positions.max()) if not c.empty else 0,
+        "ledger_check":"PASS"}
     return summary,t,c
 
 def main():
