@@ -1,0 +1,1 @@
+Run cross-sectional momentum swing research on adjusted NSE data. Compare 2019-2023 development, 2024-2025 validation and 2026 holdout. Research only; do not merge to main.
