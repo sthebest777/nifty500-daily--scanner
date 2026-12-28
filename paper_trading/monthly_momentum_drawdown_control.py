@@ -1,7 +1,5 @@
 """Monthly momentum portfolio with close-triggered, next-open portfolio drawdown stop.
-Paper-only research. Runs 10%, 12%, and 15% stop variants on identical windows.
-"""
-"""Monthly long-only cross-sectional momentum portfolio research. Paper only."""
+Paper-only research. Runs 10%, 12%, and 15% stop variants on identical windows."""
 from __future__ import annotations
 import argparse, json
 from pathlib import Path
