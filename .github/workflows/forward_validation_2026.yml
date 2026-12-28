@@ -1,0 +1,65 @@
+name: Locked 2026 Nifty 500 Swing Forward Validation
+
+on:
+  push:
+    branches: [paper-trading-test]
+    paths:
+      - "paper_trading/forward_validation_2026.py"
+      - ".github/workflows/forward_validation_2026.yml"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  forward-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check out isolated test branch
+        uses: actions/checkout@v4
+        with:
+          ref: paper-trading-test
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install pandas numpy requests
+      - name: Run existing strategy and downloader tests
+        run: |
+          python -m unittest discover -s paper_trading -p "test_*.py" -v
+      - name: Download full warm-up history through latest 2026 session
+        run: |
+          python paper_trading/nse_historical_downloader.py --start "2019-01-01" --end "2026-12-27" --output raw_2026_data
+          test -f raw_2026_data/benchmark/NIFTY500.csv
+          test "$(find raw_2026_data/ohlcv -maxdepth 1 -name '*.csv' | wc -l)" -ge 400
+      - name: Download split and bonus reconciliation data
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-corporate-action-reconciliation
+          path: action_data
+          run-id: 51983231879
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Validate corporate action input and build adjusted dataset
+        run: |
+          test -f action_data/corporate_actions.json
+          mkdir -p adjusted_ohlcv
+          python paper_trading/build_adjusted_ohlcv.py --input raw_2026_data/ohlcv --actions action_data/corporate_actions.json --output adjusted_ohlcv --events adjustment_event_diagnostics.csv
+          mkdir -p nse-data/ohlcv nse-data/benchmark
+          cp adjusted_ohlcv/*.csv nse-data/ohlcv/
+          cp raw_2026_data/benchmark/NIFTY500.csv nse-data/benchmark/NIFTY500.csv
+      - name: Run locked 2026-only performance test
+        run: |
+          python -m paper_trading.forward_validation_2026 --data-dir nse-data --output-dir forward_validation_2026 --start 2026-01-01 --end 2026-12-27
+      - name: Upload forward validation report and audit inputs
+        if: always() && hashFiles('forward_validation_2026/summary.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: nifty500-swing-locked-forward-validation-2026
+          path: |
+            forward_validation_2026/
+            raw_2026_data/download_summary.json
+            adjustment_event_diagnostics.csv
+          retention-days: 30
