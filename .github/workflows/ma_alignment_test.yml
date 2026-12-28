@@ -1,0 +1,53 @@
+name: Screenshot MA Alignment Strategy Test
+on:
+  push:
+    branches: [paper-trading-test]
+    paths:
+      - 'paper_trading/START_MA_ALIGNMENT_TEST.txt'
+      - 'paper_trading/ma_alignment_test.py'
+      - '.github/workflows/ma_alignment_test.yml'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: paper-trading-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas numpy
+      - name: Download adjusted stock history
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-split-bonus-adjusted-ohlcv
+          path: adjusted_data
+          run-id: 51983742109
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download benchmark history
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-historical-data-2019-2025
+          path: raw_data
+          run-id: 51514374629
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Assemble adjusted inputs
+        run: |
+          test -d adjusted_data/adjusted_ohlcv
+          mkdir -p nse-data/ohlcv nse-data/benchmark
+          cp adjusted_data/adjusted_ohlcv/*.csv nse-data/ohlcv/
+          cp raw_data/benchmark/NIFTY500.csv nse-data/benchmark/
+          echo "Stock files: $(find nse-data/ohlcv -name '*.csv' | wc -l)"
+          test "$(find nse-data/ohlcv -name '*.csv' | wc -l)" -ge 400
+      - name: Run 7 and 10 session tests
+        run: python -m paper_trading.ma_alignment_test --data-dir nse-data/ohlcv --out ma_alignment_results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-ma-alignment-results
+          path: ma_alignment_results/
+          retention-days: 30
