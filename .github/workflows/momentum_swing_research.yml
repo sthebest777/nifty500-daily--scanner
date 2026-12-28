@@ -1,0 +1,56 @@
+name: Cross-Sectional Momentum Swing Research
+on:
+  push:
+    branches: [paper-trading-test]
+    paths:
+      - 'paper_trading/START_MOMENTUM_SWING.txt'
+      - '.github/workflows/momentum_swing_research.yml'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  momentum-swing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: paper-trading-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install pandas numpy
+      - name: Download adjusted stock history
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-split-bonus-adjusted-ohlcv
+          path: adjusted_data
+          run-id: 51983742109
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download historical benchmark
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-historical-data-2019-2025
+          path: raw_data
+          run-id: 51514374629
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Assemble inputs and verify coverage
+        run: |
+          test -f raw_data/benchmark/NIFTY500.csv
+          test -d adjusted_data/adjusted_ohlcv
+          mkdir -p nse-data/ohlcv nse-data/benchmark
+          cp adjusted_data/adjusted_ohlcv/*.csv nse-data/ohlcv/
+          cp raw_data/benchmark/NIFTY500.csv nse-data/benchmark/NIFTY500.csv
+          echo "Symbols: $(find nse-data/ohlcv -name '*.csv' | wc -l)"
+          test "$(find nse-data/ohlcv -name '*.csv' | wc -l)" -ge 400
+      - name: Run momentum swing development, validation and 2026 holdout
+        run: python -m paper_trading.momentum_swing_research --data-dir nse-data --output momentum_swing_results
+      - name: Upload reports
+        if: always() && hashFiles('momentum_swing_results/comparison.csv') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: momentum-swing-research-results
+          path: momentum_swing_results/
+          retention-days: 30
