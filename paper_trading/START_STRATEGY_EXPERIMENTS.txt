@@ -1,2 +1,5 @@
-Run controlled strategy experiments with trade-level CSV and exit/year diagnostics.
-Commit: 51232d1ee8364bedc4aa85e37a7ff88dd1ca72eb
+Run the predeclared adjusted-data swing filter experiment.
+
+Input: split/bonus-adjusted NSE OHLCV artifact from workflow run 51983742109 and historical Nifty 500 benchmark from run 51514374629. Use only the five predeclared volume/RSI filter variants in strategy_experiments.py. Fixed exits remain +10% target / -5% stop, planned risk 0.75% of initial ₹100,000 capital, maximum five open positions, 20-session time exit, and estimated cost 0.15% per side.
+
+Run 2019-10-01 through 2023-12-31 as development and 2024-01-01 through 2025-12-31 as a separate validation report. Do not choose or tune a strategy from validation results. Include trade-level detail and exit-reason/year diagnostics. Research only; no live orders.
