@@ -1,0 +1,1 @@
+Run screenshot MA alignment historical test
