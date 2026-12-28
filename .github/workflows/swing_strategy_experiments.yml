@@ -11,7 +11,7 @@ permissions:
 jobs:
   experiments:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,18 +21,35 @@ jobs:
           python-version: '3.12'
       - name: Install dependencies
         run: pip install pandas
-      - name: Download historical NSE dataset
+      - name: Download split-bonus adjusted OHLCV dataset
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-split-bonus-adjusted-ohlcv
+          path: adjusted_data
+          run-id: 51983742109
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download historical Nifty 500 benchmark
         uses: actions/download-artifact@v4
         with:
           name: nse-historical-data-2019-2025
-          path: nse-data
+          path: raw_data
           run-id: 51514374629
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Assemble adjusted experiment input
+        run: |
+          test -f raw_data/benchmark/NIFTY500.csv
+          test -d adjusted_data/adjusted_ohlcv
+          mkdir -p nse-data/ohlcv nse-data/benchmark
+          cp adjusted_data/adjusted_ohlcv/*.csv nse-data/ohlcv/
+          cp raw_data/benchmark/NIFTY500.csv nse-data/benchmark/NIFTY500.csv
+          echo "Adjusted symbol files: $(find nse-data/ohlcv -maxdepth 1 -name '*.csv' | wc -l)"
+          test "$(find nse-data/ohlcv -maxdepth 1 -name '*.csv' | wc -l)" -ge 400
       - name: Run predeclared development and validation experiments
         run: python -m paper_trading.strategy_experiments --data-dir nse-data --output-dir strategy_experiment_results
       - name: Upload comparison report
         if: always() && hashFiles('strategy_experiment_results/strategy_comparison.csv') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: swing-strategy-parameter-comparison
+          name: adjusted-swing-strategy-parameter-comparison
           path: strategy_experiment_results/
+          retention-days: 30
