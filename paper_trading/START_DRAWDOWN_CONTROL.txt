@@ -1,1 +1,3 @@
 Run isolated drawdown-control sizing and regime experiments. Research only; no live trades.
+
+Retry after fixing module syntax: 2026-12-28T09:32:42.491Z
