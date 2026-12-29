@@ -1,1 +1,1 @@
-Run MA breakout risk-control research
+Run MA breakout risk-control research with yearly diagnostics
