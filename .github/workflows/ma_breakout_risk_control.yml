@@ -1,0 +1,44 @@
+name: MA Breakout Risk-Control Research
+on:
+  push:
+    branches: [paper-trading-test]
+    paths:
+      - 'paper_trading/START_MA_RISK_CONTROL.txt'
+      - 'paper_trading/ma_breakout_risk_control.py'
+      - '.github/workflows/ma_breakout_risk_control.yml'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: paper-trading-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas numpy
+      - name: Download adjusted stock history
+        uses: actions/download-artifact@v4
+        with:
+          name: nse-split-bonus-adjusted-ohlcv
+          path: adjusted_data
+          run-id: 51983742109
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Assemble adjusted inputs
+        run: |
+          test -d adjusted_data/adjusted_ohlcv
+          mkdir -p nse-data/ohlcv
+          cp adjusted_data/adjusted_ohlcv/*.csv nse-data/ohlcv/
+          test "$(find nse-data/ohlcv -name '*.csv' | wc -l)" -ge 400
+      - name: Run risk-control portfolio backtest
+        run: python -m paper_trading.ma_breakout_risk_control --data-dir nse-data/ohlcv --out ma_breakout_risk_control_results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ma-breakout-risk-control-results
+          path: ma_breakout_risk_control_results/
+          retention-days: 30
