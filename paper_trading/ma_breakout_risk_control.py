@@ -111,7 +111,18 @@ def main():
         except Exception:continue
         if d is not None and d.signal.any():symbols[f.stem]=d
     s,t,c=simulate(symbols); out=Path(a.out); out.mkdir(parents=True,exist_ok=True)
-    report={"strategy":"MA30/50/100/200 alignment + prior 20-session high breakout; breadth >=50% above 200DMA; 2.5 ATR initial stop; 0.5% equity risk budget per trade; max ₹20k position; max 5 positions; max 10-session time exit; 0.25% cost each side","symbols_with_signals":len(symbols),"results":s,"caveats":["Breadth uses the available current-constituent history, so survivorship bias remains.","ATR stop is simulated from daily OHLC; intraday stop ordering cannot be fully reconstructed from daily bars.","Gap-through-stop losses can exceed planned risk.","Costs are a flat estimate, not exact broker taxes and charges.","No profitability or future performance is guaranteed."]}
+    yearly=[]
+    if len(c):
+        c["year"]=pd.to_datetime(c.date).dt.year
+        for year,g in c.groupby("year"):
+            start=float(g.equity.iloc[0]); end=float(g.equity.iloc[-1])
+            peak=g.equity.cummax()
+            year_dd=float((g.equity/peak-1).min()*100)
+            gt=t[pd.to_datetime(t.exit_date).dt.year==year] if len(t) else pd.DataFrame()
+            gp=float(gt.loc[gt.net_pnl>0,"net_pnl"].sum()) if len(gt) else 0.0
+            gl=abs(float(gt.loc[gt.net_pnl<0,"net_pnl"].sum())) if len(gt) else 0.0
+            yearly.append({"year":int(year),"start_equity":round(start,2),"end_equity":round(end,2),"year_return_pct":round((end/start-1)*100,2) if start else 0,"trades_closed":len(gt),"win_rate_pct":round(100*(gt.net_pnl>0).mean(),2) if len(gt) else 0,"profit_factor":round(gp/gl,3) if gl else None,"within_year_drawdown_pct":round(year_dd,2)})
+    report={"strategy":"MA30/50/100/200 alignment + prior 20-session high breakout; breadth >=50% above 200DMA; 2.5 ATR initial stop; 0.5% equity risk budget per trade; max ₹20k position; max 5 positions; max 10-session time exit; 0.25% cost each side","symbols_with_signals":len(symbols),"results":s,"yearly_breakdown":yearly,"caveats":["Yearly figures are diagnostic, not a true untouched holdout; parameters were selected before this analysis.","Breadth uses the available current-constituent history, so survivorship bias remains.","ATR stop is simulated from daily OHLC; intraday stop ordering cannot be fully reconstructed from daily bars.","Gap-through-stop losses can exceed planned risk.","Costs are a flat estimate, not exact broker taxes and charges.","No profitability or future performance is guaranteed."]}
     (out/"summary.json").write_text(json.dumps(report,indent=2))
     if len(t):t.to_csv(out/"trades.csv",index=False)
     if len(c):c.to_csv(out/"equity_curve.csv",index=False)
